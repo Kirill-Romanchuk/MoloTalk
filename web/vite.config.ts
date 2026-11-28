@@ -24,6 +24,7 @@ export default defineConfig({
     restoreMocks: true,
     // Покрытие измеряется по рукописным TS/TSX в src, включая файлы без тестов.
     // Тесты, fixtures и декларации исключены; generated-файлов в web/src нет.
+    // В Vitest 5 include сам задаёт область, отдельный coverage.all удалён.
     coverage: {
       provider: "v8",
       reporter: ["text", "json-summary", "lcov"],
@@ -35,7 +36,6 @@ export default defineConfig({
         "src/**/__fixtures__/**",
         "src/**/*.d.ts",
       ],
-      all: true,
     },
   },
 });
