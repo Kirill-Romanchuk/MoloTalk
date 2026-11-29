@@ -82,9 +82,9 @@ func (r loginCredentialsReader) FindLoginCredentials(ctx context.Context, identi
 	var avatar pgtype.Text
 	profile := &credentials.Profile
 	err := r.tx.QueryRow(ctx, `
-		SELECT u.id, u.identifier, u.display_name, u.avatar_attachment_id, a.password_hash
-		FROM users u JOIN user_auth a ON a.user_id = u.id WHERE u.identifier = $1`, identifier,
-	).Scan(&profile.ID, &profile.Identifier, &profile.DisplayName, &avatar, &credentials.PasswordHash)
+		SELECT u.id, u.username, u.display_name, u.avatar_attachment_id, a.password_hash
+		FROM users u JOIN user_auth a ON a.user_id = u.id WHERE u.username = $1 OR u.email = $1`, identifier,
+	).Scan(&profile.ID, &profile.Username, &profile.DisplayName, &avatar, &credentials.PasswordHash)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return auth.LoginCredentials{}, auth.ErrProfileNotFound
 	}

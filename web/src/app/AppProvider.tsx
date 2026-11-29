@@ -7,7 +7,10 @@ import type { AppState } from "../state/store";
 const AppContext = createContext<AppInstance | null>(null);
 
 export function AppProvider({ app, children }: { app: AppInstance; children: ReactNode }) {
-  useEffect(() => () => app.dispose(), [app]);
+  useEffect(() => {
+    app.start();
+    return () => app.dispose();
+  }, [app]);
   return <AppContext.Provider value={app}>{children}</AppContext.Provider>;
 }
 

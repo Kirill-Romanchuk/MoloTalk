@@ -3,10 +3,10 @@ package fixtures
 // basicStatements — детерминированные данные набора basic. Идентификаторы и
 // время фиксированы, пароли и сеансы отсутствуют.
 var basicStatements = []string{
-	`INSERT INTO users (id, identifier, display_name, created_at) VALUES
-		('01ARZ3NDEKTSV4RRFFQ69G5FA1', 'alice@example.com', 'Alice', '2026-10-19T09:00:00Z'),
-		('01ARZ3NDEKTSV4RRFFQ69G5FA2', 'bob@example.com',   'Bob',   '2026-10-19T09:00:00Z'),
-		('01ARZ3NDEKTSV4RRFFQ69G5FA3', 'carol@example.com', 'Carol', '2026-10-19T09:00:00Z')`,
+	`INSERT INTO users (id, username, email, display_name, created_at) VALUES
+		('01ARZ3NDEKTSV4RRFFQ69G5FA1', 'alice', 'alice@example.com', 'Alice', '2026-10-19T09:00:00Z'),
+		('01ARZ3NDEKTSV4RRFFQ69G5FA2', 'bob', 'bob@example.com',   'Bob',   '2026-10-19T09:00:00Z'),
+		('01ARZ3NDEKTSV4RRFFQ69G5FA3', 'carol', 'carol@example.com', 'Carol', '2026-10-19T09:00:00Z')`,
 
 	`INSERT INTO channels (id, created_by_id, client_request_id, create_request_hash, kind, name, owner_id, direct_pair_key, created_at)
 	 VALUES

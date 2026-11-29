@@ -60,6 +60,7 @@ enum PresenceStatus {
 
 message User {
   string id = 1 [(buf.validate.field).string.(molotalk.v1.ulid) = true];
+  // Legacy-поле собственного профиля, содержит только публичный username.
   optional string identifier = 2 [(buf.validate.field).string = {
     min_len: 1
     max_len: 254
@@ -70,6 +71,11 @@ message User {
     max_len: 64
   }];
   optional string avatar_attachment_id = 4 [(buf.validate.field).string.(molotalk.v1.ulid) = true];
+  optional string username = 5 [(buf.validate.field).string = {
+    min_len: 3
+    max_len: 32
+    pattern: "^[a-z][a-z0-9_]{2,31}$"
+  }];
 }
 
 message Member {

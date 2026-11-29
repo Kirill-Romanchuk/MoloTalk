@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"testing"
 
 	"google.golang.org/protobuf/encoding/protojson"
@@ -20,11 +21,11 @@ import (
 func TestSearchUsersPostgres(t *testing.T) {
 	f := newFixture(t)
 	ctx := t.Context()
-	insertUser := func(id, identifier, name string) {
+	insertUser := func(id, username, name string) {
 		t.Helper()
 		if _, err := f.pool.Exec(ctx,
-			`INSERT INTO users (id, identifier, display_name, created_at) VALUES ($1, $2, $3, $4)`,
-			id, identifier, name, f.clock.Now()); err != nil {
+			`INSERT INTO users (id, username, email, display_name, created_at) VALUES ($1, $2, $3, $4, $5)`,
+			id, username, username+"@example.com", name, f.clock.Now()); err != nil {
 			t.Fatalf("insert fixture user %s: %v", id, err)
 		}
 	}
@@ -35,7 +36,7 @@ func TestSearchUsersPostgres(t *testing.T) {
 	const literalID = "00000000000000000000000004"
 	insertUser(callerID, "self", "Anna Member")
 	insertUser(loginID, "anna", "Anna Switch-Team")
-	insertUser(emailID, "other@example.com", "Анна Петрова")
+	insertUser(emailID, "other", "Анна Петрова")
 	insertUser(literalID, "tool", `Tool C++ 100% a.b p\q`)
 	insertUser("00000000000000000000000005", "alternate", "Tool Cxx 1000 axb pq")
 	avatarID := setSearchAvatar(t, f, emailID)
@@ -56,7 +57,8 @@ func TestSearchUsersPostgres(t *testing.T) {
 	}{
 		{name: "exact login, same name, exclude caller before limit", query: "ANNA", limit: 1, ids: []string{loginID}},
 		{name: "deduplicate login and name", query: "anna", limit: 50, ids: []string{loginID}},
-		{name: "exact email", query: "OTHER@EXAMPLE.COM", limit: 20, ids: []string{emailID}},
+		{name: "exact handle", query: "@OTHER", limit: 20, ids: []string{emailID}},
+		{name: "private email excluded", query: "OTHER@EXAMPLE.COM", limit: 20},
 		{name: "partial email prefix", query: "other@", limit: 20},
 		{name: "partial identifier suffix", query: "example.com", limit: 20},
 		{name: "partial login", query: "nna", limit: 20},
@@ -81,7 +83,7 @@ func TestSearchUsersPostgres(t *testing.T) {
 			for _, result := range results {
 				ids = append(ids, result.ID)
 				if result.ID == emailID {
-					if result.DisplayName != "Анна Петрова" || result.AvatarAttachmentID == nil || *result.AvatarAttachmentID != avatarID {
+					if result.Username != "other" || result.DisplayName != "Анна Петрова" || result.AvatarAttachmentID == nil || *result.AvatarAttachmentID != avatarID {
 						t.Errorf("email fixture projection = %+v", result)
 					}
 				} else if result.AvatarAttachmentID != nil {
@@ -120,7 +122,7 @@ func TestSearchUsersThroughPublicTransport(t *testing.T) {
 	register := func(identifier, name string) *molotalkv1.SessionTokens {
 		t.Helper()
 		payload, err := protojson.Marshal(&molotalkv1.RegisterRequest{
-			Identifier: identifier, DisplayName: name, Password: testPassword,
+			Identifier: identifier, Email: identifier + "@example.com", DisplayName: name, Password: testPassword,
 		})
 		if err != nil {
 			t.Fatalf("encode Register: %v", err)
@@ -136,10 +138,27 @@ func TestSearchUsersThroughPublicTransport(t *testing.T) {
 
 	caller := register("caller", "Calling User")
 	loginMatch := register("bob", "Robert Smith")
-	emailMatch := register("search@example.com", "Анна Петрова")
-	avatarID := setSearchAvatar(t, f, emailMatch.GetUser().GetId())
+	handleMatch := register("search", "Robert Smith")
+	avatarID := setSearchAvatar(t, f, handleMatch.GetUser().GetId())
 
-	response, body := transport.post(t, "Login",
+	response, body := transport.post(t, "SearchUsers", `{"query":"Robert"}`, "req-search-namesakes", caller.GetAccessToken())
+	var namesakes molotalkv1.SearchUsersResponse
+	if err := protojson.Unmarshal(body, &namesakes); response.StatusCode != http.StatusOK || err != nil {
+		t.Fatalf("search for namesakes: HTTP %d, decode error %v", response.StatusCode, err)
+	}
+	handles := make([]string, 0, len(namesakes.GetUsers()))
+	for _, user := range namesakes.GetUsers() {
+		handles = append(handles, user.GetUsername())
+		if user.GetDisplayName() != "Robert Smith" || user.Identifier != nil {
+			t.Fatal("unexpected public fields in search result")
+		}
+	}
+	slices.Sort(handles)
+	if !slices.Equal(handles, []string{"bob", "search"}) || strings.Contains(string(body), "@example.com") {
+		t.Fatal("search did not distinguish namesakes by public username")
+	}
+
+	response, body = transport.post(t, "Login",
 		`{"identifier":"caller","password":"`+testPassword+`"}`, "req-search-login", "")
 	var loggedIn molotalkv1.LoginResponse
 	if err := protojson.Unmarshal(body, &loggedIn); response.StatusCode != http.StatusOK ||
@@ -155,7 +174,8 @@ func TestSearchUsersThroughPublicTransport(t *testing.T) {
 		avatar string
 	}{
 		{name: "login match with register token", query: "BOB", bearer: caller.GetAccessToken(), user: loginMatch.GetUser()},
-		{name: "email match with login token", query: "SEARCH@EXAMPLE.COM", bearer: loggedIn.GetTokens().GetAccessToken(), user: emailMatch.GetUser(), avatar: avatarID},
+		{name: "exact handle with login token", query: "@SEARCH", bearer: loggedIn.GetTokens().GetAccessToken(), user: handleMatch.GetUser(), avatar: avatarID},
+		{name: "private email excluded", query: "SEARCH@EXAMPLE.COM", bearer: loggedIn.GetTokens().GetAccessToken()},
 		{name: "caller excluded", query: "caller", bearer: caller.GetAccessToken()},
 		{name: "no match", query: "unknown", bearer: caller.GetAccessToken()},
 	} {
@@ -176,7 +196,7 @@ func TestSearchUsersThroughPublicTransport(t *testing.T) {
 				t.Fatalf("result count = %d, want 1", len(users))
 			}
 			got := users[0]
-			if got.GetId() != tc.user.GetId() || got.GetDisplayName() != tc.user.GetDisplayName() ||
+			if got.GetId() != tc.user.GetId() || got.GetDisplayName() != tc.user.GetDisplayName() || got.GetUsername() != tc.user.GetUsername() ||
 				got.GetAvatarAttachmentId() != tc.avatar || (got.AvatarAttachmentId == nil) != (tc.avatar == "") {
 				t.Error("SearchUsers returned a different public profile")
 			}

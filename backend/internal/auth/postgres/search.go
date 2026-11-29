@@ -17,15 +17,17 @@ func (s *Store) SearchUsers(ctx context.Context, callerID, query string, limit i
 		return nil, nil
 	}
 
+	handle, usernameOnly := strings.CutPrefix(query, "@")
+	username, _ := auth.NormalizeUsername(handle)
 	pattern := `\m` + regexp.QuoteMeta(query)
 	rows, err := s.pool.Query(ctx, `
-		SELECT id, display_name, avatar_attachment_id
+		SELECT id, username, display_name, avatar_attachment_id
 		FROM users
 		WHERE id <> $1
-		  AND (identifier = lower($2) OR display_name ~* $3)
+		  AND (username = $2 OR (NOT $4 AND display_name ~* $3))
 		ORDER BY id ASC
-		LIMIT $4
-	`, callerID, query, pattern, limit)
+		LIMIT $5
+	`, callerID, username, pattern, usernameOnly, limit)
 	if err != nil {
 		return nil, databaseError(ctx, err)
 	}
@@ -35,7 +37,7 @@ func (s *Store) SearchUsers(ctx context.Context, callerID, query string, limit i
 	for rows.Next() {
 		var result auth.SearchResult
 		var avatar pgtype.Text
-		if err := rows.Scan(&result.ID, &result.DisplayName, &avatar); err != nil {
+		if err := rows.Scan(&result.ID, &result.Username, &result.DisplayName, &avatar); err != nil {
 			return nil, databaseError(ctx, err)
 		}
 		if avatar.Valid {

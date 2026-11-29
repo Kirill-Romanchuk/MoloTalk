@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"errors"
 	"os"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -83,16 +84,17 @@ func newFixture(t *testing.T) *fixture {
 	return &fixture{module: module, store: store, pool: pool, clock: manual, codec: codec}
 }
 
-func (f *fixture) register(t *testing.T, identifier string) auth.TokenPair {
+func (f *fixture) register(t *testing.T, username string) auth.TokenPair {
 	t.Helper()
 
 	pair, err := f.module.Register(context.Background(), auth.RegisterInput{
-		Identifier:  identifier,
+		Username:    username,
+		Email:       strings.ToLower(strings.TrimSpace(username)) + "@example.com",
 		DisplayName: "Alice",
 		Password:    testPassword,
 	})
 	if err != nil {
-		t.Fatalf("register %q: %v", identifier, err)
+		t.Fatalf("register %q: %v", username, err)
 	}
 	return pair
 }
@@ -134,10 +136,13 @@ func TestMain(m *testing.M) {
 
 func TestRegisterStoresMatchingRecords(t *testing.T) {
 	f := newFixture(t)
-	pair := f.register(t, " Alice@Example.COM ")
+	pair := f.register(t, " Alice ")
 
-	if pair.Profile.Identifier != "alice@example.com" {
-		t.Errorf("identifier = %q, want canonical lower case", pair.Profile.Identifier)
+	if pair.Profile.Username != "alice" {
+		t.Errorf("username = %q, want canonical lower case", pair.Profile.Username)
+	}
+	if count := f.count(t, `SELECT count(*) FROM users WHERE id = $1 AND email = 'alice@example.com'`, pair.Profile.ID); count != 1 {
+		t.Errorf("normalized e-mail rows for account = %d, want 1", count)
 	}
 	if pair.RefreshExpiresAt != f.clock.Now().UTC().Add(auth.SessionTTL) {
 		t.Errorf("refresh expiry = %v, want registration time + 30 days", pair.RefreshExpiresAt)
@@ -193,48 +198,57 @@ func TestRegisterStoresMatchingRecords(t *testing.T) {
 }
 
 func TestRegisterRejectsConcurrentIdentifier(t *testing.T) {
-	f := newFixture(t)
+	for _, tc := range []struct {
+		name              string
+		usernames, emails [2]string
+		conflict          error
+	}{
+		{"username", [2]string{"race", "RaCE"}, [2]string{"first@example.com", "second@example.com"}, auth.ErrUsernameTaken},
+		{"email", [2]string{"first", "second"}, [2]string{"race@example.com", "RaCE@Example.COM"}, auth.ErrEmailTaken},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture(t)
+			errs := make([]error, 2)
+			var wait sync.WaitGroup
+			for index := range errs {
+				wait.Add(1)
+				go func(index int) {
+					defer wait.Done()
+					_, errs[index] = f.module.Register(t.Context(), auth.RegisterInput{
+						Username: tc.usernames[index], Email: tc.emails[index],
+						DisplayName: "Race", Password: testPassword,
+					})
+				}(index)
+			}
+			wait.Wait()
 
-	errs := make([]error, 2)
-	var wait sync.WaitGroup
-	for index := range errs {
-		wait.Add(1)
-		go func(index int) {
-			defer wait.Done()
-			_, errs[index] = f.module.Register(context.Background(), auth.RegisterInput{
-				Identifier:  "race@example.com",
-				DisplayName: "Race",
-				Password:    testPassword,
-			})
-		}(index)
-	}
-	wait.Wait()
-
-	var succeeded, conflicted int
-	for _, err := range errs {
-		switch {
-		case err == nil:
-			succeeded++
-		case errors.Is(err, auth.ErrIdentifierTaken):
-			conflicted++
-		default:
-			t.Errorf("unexpected registration error: %v", err)
-		}
-	}
-	if succeeded != 1 || conflicted != 1 {
-		t.Fatalf("results = %d success / %d conflict, want 1/1", succeeded, conflicted)
-	}
-	if count := f.count(t, `SELECT count(*) FROM users WHERE identifier = 'race@example.com'`); count != 1 {
-		t.Errorf("users = %d, want 1", count)
-	}
-	if count := f.count(t, `SELECT count(*) FROM sessions`); count != 1 {
-		t.Errorf("sessions = %d, want 1", count)
+			var succeeded, conflicted int
+			for _, err := range errs {
+				switch {
+				case err == nil:
+					succeeded++
+				case errors.Is(err, tc.conflict):
+					conflicted++
+				default:
+					t.Errorf("unexpected registration error: %v", err)
+				}
+			}
+			if succeeded != 1 || conflicted != 1 {
+				t.Fatalf("results = %d success / %d conflict, want 1/1", succeeded, conflicted)
+			}
+			if count := f.count(t, `SELECT count(*) FROM users`); count != 1 {
+				t.Errorf("users = %d, want 1", count)
+			}
+			if count := f.count(t, `SELECT count(*) FROM sessions`); count != 1 {
+				t.Errorf("sessions = %d, want 1", count)
+			}
+		})
 	}
 }
 
 func TestRegisterRollsBackAfterSessionFailure(t *testing.T) {
 	f := newFixture(t)
-	existing := f.register(t, "alice@example.com")
+	existing := f.register(t, "alice")
 
 	newAccount, err := ulid.New(ulid.Timestamp(f.clock.Now()), rand.Reader)
 	if err != nil {
@@ -254,7 +268,8 @@ func TestRegisterRollsBackAfterSessionFailure(t *testing.T) {
 	})
 
 	_, err = collidingModule.Register(context.Background(), auth.RegisterInput{
-		Identifier:  "bob@example.com",
+		Username:    "bob",
+		Email:       "bob@example.com",
 		DisplayName: "Bob",
 		Password:    testPassword,
 	})
@@ -262,7 +277,7 @@ func TestRegisterRollsBackAfterSessionFailure(t *testing.T) {
 		t.Fatal("registration succeeded despite the session id collision")
 	}
 
-	if count := f.count(t, `SELECT count(*) FROM users WHERE identifier = 'bob@example.com'`); count != 0 {
+	if count := f.count(t, `SELECT count(*) FROM users WHERE username = 'bob'`); count != 0 {
 		t.Errorf("users for rolled-back registration = %d, want 0", count)
 	}
 	if count := f.count(t, `SELECT count(*) FROM refresh_tokens WHERE session_id = $1`, existing.SessionID); count != 1 {
@@ -272,7 +287,7 @@ func TestRegisterRollsBackAfterSessionFailure(t *testing.T) {
 
 func TestRefreshRotatesSameSessionAndExtendsIt(t *testing.T) {
 	f := newFixture(t)
-	initial := f.register(t, "alice@example.com")
+	initial := f.register(t, "alice")
 	initialExpiry := f.clock.Now().UTC().Add(auth.SessionTTL)
 
 	f.clock.Advance(24 * time.Hour)
@@ -313,7 +328,7 @@ func TestRefreshRotatesSameSessionAndExtendsIt(t *testing.T) {
 
 func TestRefreshRollsBackConsumptionOnInsertFailure(t *testing.T) {
 	f := newFixture(t)
-	pair := f.register(t, "alice@example.com")
+	pair := f.register(t, "alice")
 	hash := auth.HashRefreshToken(pair.RefreshToken)
 
 	var expiresBefore time.Time
@@ -366,7 +381,7 @@ func (s failingSigner) Issue(context.Context, auth.Claims) (auth.AccessToken, er
 
 func TestRefreshSigningFailureLeavesOriginalSessionUsable(t *testing.T) {
 	f := newFixture(t)
-	pair := f.register(t, "alice@example.com")
+	pair := f.register(t, "alice")
 	f.clock.Advance(time.Hour)
 	failure := errors.New("test signing failure")
 	module := auth.New(auth.Deps{
@@ -401,13 +416,13 @@ func TestRefreshRejectsUnknownExpiredAndInactive(t *testing.T) {
 		t.Errorf("unknown token error = %v, want unauthenticated", err)
 	}
 
-	expired := f.register(t, "expired@example.com")
+	expired := f.register(t, "expired")
 	f.clock.Advance(auth.SessionTTL + time.Second)
 	if _, err := f.module.Refresh(context.Background(), expired.RefreshToken); !errors.Is(err, auth.ErrUnauthenticated) {
 		t.Errorf("expired token error = %v, want unauthenticated", err)
 	}
 
-	inactive := f.register(t, "inactive@example.com")
+	inactive := f.register(t, "inactive")
 	if err := f.module.Logout(context.Background(), auth.Claims{
 		AccountID: inactive.Profile.ID,
 		SessionID: inactive.SessionID,
@@ -421,7 +436,7 @@ func TestRefreshRejectsUnknownExpiredAndInactive(t *testing.T) {
 
 func TestReplayRevokesSessionBeforeResponse(t *testing.T) {
 	f := newFixture(t)
-	initial := f.register(t, "alice@example.com")
+	initial := f.register(t, "alice")
 	rotated, err := f.module.Refresh(context.Background(), initial.RefreshToken)
 	if err != nil {
 		t.Fatalf("first Refresh: %v", err)
@@ -447,7 +462,7 @@ func TestReplayRevokesSessionBeforeResponse(t *testing.T) {
 
 func TestExpiredConsumedTokenStillRevokesActiveSession(t *testing.T) {
 	f := newFixture(t)
-	initial := f.register(t, "alice@example.com")
+	initial := f.register(t, "alice")
 
 	f.clock.Advance(time.Hour)
 	if _, err := f.module.Refresh(context.Background(), initial.RefreshToken); err != nil {
@@ -473,7 +488,7 @@ func TestExpiredConsumedTokenStillRevokesActiveSession(t *testing.T) {
 
 func TestConcurrentRefreshProducesOnePairAndRevokesSession(t *testing.T) {
 	f := newFixture(t)
-	initial := f.register(t, "alice@example.com")
+	initial := f.register(t, "alice")
 
 	start := make(chan struct{})
 	results := make([]error, 2)
@@ -517,7 +532,7 @@ func TestConcurrentRefreshProducesOnePairAndRevokesSession(t *testing.T) {
 
 func TestLogoutCurrentAllAndAccessExpiry(t *testing.T) {
 	f := newFixture(t)
-	first := f.register(t, "alice@example.com")
+	first := f.register(t, "alice")
 	secondSessionID := "01ARZ3NDEKTSV4RRFFQ69G5FB1"
 	secondToken := "second-session-refresh"
 	f.addSession(t, first.Profile.ID, secondSessionID, secondToken)
@@ -541,7 +556,7 @@ func TestLogoutCurrentAllAndAccessExpiry(t *testing.T) {
 		t.Errorf("repeated logout: %v", err)
 	}
 
-	other := f.register(t, "bob@example.com")
+	other := f.register(t, "bob")
 	if err := f.module.Logout(context.Background(), auth.Claims{
 		AccountID: first.Profile.ID,
 		SessionID: first.SessionID,
@@ -572,7 +587,7 @@ func TestLogoutCurrentAllAndAccessExpiry(t *testing.T) {
 
 func TestLogoutAllRacesWithRotation(t *testing.T) {
 	f := newFixture(t)
-	pair := f.register(t, "alice@example.com")
+	pair := f.register(t, "alice")
 
 	start := make(chan struct{})
 	var wait sync.WaitGroup

@@ -64,11 +64,18 @@ func (s *Store) CreateWithSession(ctx context.Context, registration auth.Registr
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	if _, err := tx.Exec(ctx,
-		`INSERT INTO users (id, identifier, display_name, created_at) VALUES ($1, $2, $3, $4)`,
-		registration.AccountID, registration.Identifier, registration.DisplayName, registration.CreatedAt,
-	); err != nil {
-		return identifierConflict(ctx, err)
+	// A unique violation includes the conflicting value in PostgreSQL's error
+	// detail. Handle expected conflicts without emitting an error in PostgreSQL.
+	inserted, err := tx.Exec(ctx,
+		`INSERT INTO users (id, username, email, display_name, created_at)
+		VALUES ($1, $2, $3, $4, $5) ON CONFLICT DO NOTHING`,
+		registration.AccountID, registration.Username, registration.Email, registration.DisplayName, registration.CreatedAt,
+	)
+	if err != nil {
+		return databaseError(ctx, err)
+	}
+	if inserted.RowsAffected() == 0 {
+		return registrationConflict(ctx, tx, registration.Username, registration.Email)
 	}
 	if _, err := tx.Exec(ctx,
 		`INSERT INTO user_auth (user_id, password_hash, password_changed_at) VALUES ($1, $2, $3)`,
@@ -135,9 +142,9 @@ func (s *Store) Profile(ctx context.Context, accountID string) (auth.Profile, er
 	var profile auth.Profile
 	var avatar pgtype.Text
 	err := s.pool.QueryRow(ctx,
-		`SELECT id, identifier, display_name, avatar_attachment_id FROM users WHERE id = $1`,
+		`SELECT id, username, display_name, avatar_attachment_id FROM users WHERE id = $1`,
 		accountID,
-	).Scan(&profile.ID, &profile.Identifier, &profile.DisplayName, &avatar)
+	).Scan(&profile.ID, &profile.Username, &profile.DisplayName, &avatar)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return auth.Profile{}, auth.ErrProfileNotFound
 	}
@@ -178,7 +185,7 @@ func (s *Store) RotateRefresh(ctx context.Context, rotation auth.Rotation, issue
 	var (
 		sessionID      string
 		ownerID        string
-		identifier     string
+		username       string
 		displayName    string
 		tokenExpires   time.Time
 		sessionExpires time.Time
@@ -189,7 +196,7 @@ func (s *Store) RotateRefresh(ctx context.Context, rotation auth.Rotation, issue
 	err = tx.QueryRow(ctx, `
 		SELECT rt.session_id, rt.expires_at, rt.consumed_at,
 		       s.user_id, s.expires_at, s.revoked_at,
-		       u.identifier, u.display_name, u.avatar_attachment_id
+		       u.username, u.display_name, u.avatar_attachment_id
 		FROM refresh_tokens rt
 		JOIN sessions s ON s.id = rt.session_id
 		JOIN users u ON u.id = s.user_id
@@ -197,7 +204,7 @@ func (s *Store) RotateRefresh(ctx context.Context, rotation auth.Rotation, issue
 		FOR UPDATE OF rt, s`, rotation.TokenHash,
 	).Scan(&sessionID, &tokenExpires, &consumed,
 		&ownerID, &sessionExpires, &revoked,
-		&identifier, &displayName, &avatar)
+		&username, &displayName, &avatar)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return auth.RotationResult{Status: auth.RotationRejected}, nil
 	}
@@ -255,7 +262,7 @@ func (s *Store) RotateRefresh(ctx context.Context, rotation auth.Rotation, issue
 
 	profile := auth.Profile{
 		ID:          ownerID,
-		Identifier:  identifier,
+		Username:    username,
 		DisplayName: displayName,
 	}
 	if avatar.Valid {
@@ -321,12 +328,22 @@ func lockAccount(ctx context.Context, tx pgx.Tx, accountID string) error {
 	return tx.QueryRow(ctx, `SELECT id FROM users WHERE id = $1 FOR UPDATE`, accountID).Scan(&locked)
 }
 
-func identifierConflict(ctx context.Context, err error) error {
-	var pgError *pgconn.PgError
-	if errors.As(err, &pgError) && pgError.Code == "23505" && pgError.ConstraintName == "users_identifier_key" {
-		return auth.ErrIdentifierTaken
+func registrationConflict(ctx context.Context, tx pgx.Tx, username, email string) error {
+	var usernameTaken, emailTaken bool
+	if err := tx.QueryRow(ctx, `
+		SELECT EXISTS(SELECT 1 FROM users WHERE username = $1),
+		       EXISTS(SELECT 1 FROM users WHERE email = $2)`, username, email,
+	).Scan(&usernameTaken, &emailTaken); err != nil {
+		return databaseError(ctx, err)
 	}
-	return databaseError(ctx, err)
+	switch {
+	case usernameTaken:
+		return auth.ErrUsernameTaken
+	case emailTaken:
+		return auth.ErrEmailTaken
+	default:
+		return auth.ErrStorageUnavailable
+	}
 }
 
 func databaseError(ctx context.Context, err error) error {

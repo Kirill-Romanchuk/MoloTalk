@@ -7,6 +7,7 @@ const defaultSearchLimit = 20
 // SearchResult содержит публичную часть профиля, доступную в поиске.
 type SearchResult struct {
 	ID                 string
+	Username           string
 	DisplayName        string
 	AvatarAttachmentID *string
 }

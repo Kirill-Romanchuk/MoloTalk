@@ -25,11 +25,14 @@ const (
 )
 
 type RegisterRequest struct {
-	state       protoimpl.MessageState `protogen:"open.v1"`
-	Identifier  string                 `protobuf:"bytes,1,opt,name=identifier,proto3" json:"identifier,omitempty"`
-	DisplayName string                 `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Канонический публичный username. Имя поля сохранено для совместимости wire.
+	Identifier  string `protobuf:"bytes,1,opt,name=identifier,proto3" json:"identifier,omitempty"`
+	DisplayName string `protobuf:"bytes,2,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
 	// Состав пароля проверяет Auth; контракт ограничивает только длину.
-	Password      string `protobuf:"bytes,3,opt,name=password,proto3" json:"password,omitempty"`
+	Password string `protobuf:"bytes,3,opt,name=password,proto3" json:"password,omitempty"`
+	// Приватный адрес. Используется только для регистрации и входа.
+	Email         string `protobuf:"bytes,4,opt,name=email,proto3" json:"email,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -85,6 +88,13 @@ func (x *RegisterRequest) GetPassword() string {
 	return ""
 }
 
+func (x *RegisterRequest) GetEmail() string {
+	if x != nil {
+		return x.Email
+	}
+	return ""
+}
+
 type RegisterResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Tokens        *SessionTokens         `protobuf:"bytes,1,opt,name=tokens,proto3" json:"tokens,omitempty"`
@@ -130,9 +140,10 @@ func (x *RegisterResponse) GetTokens() *SessionTokens {
 }
 
 type LoginRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Identifier    string                 `protobuf:"bytes,1,opt,name=identifier,proto3" json:"identifier,omitempty"`
-	Password      string                 `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Канонический username или приватный e-mail.
+	Identifier    string `protobuf:"bytes,1,opt,name=identifier,proto3" json:"identifier,omitempty"`
+	Password      string `protobuf:"bytes,2,opt,name=password,proto3" json:"password,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -668,13 +679,14 @@ var File_molotalk_v1_auth_proto protoreflect.FileDescriptor
 
 const file_molotalk_v1_auth_proto_rawDesc = "" +
 	"\n" +
-	"\x16molotalk/v1/auth.proto\x12\vmolotalk.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a\x17molotalk/v1/rules.proto\x1a\x17molotalk/v1/types.proto\"\xa6\x01\n" +
-	"\x0fRegisterRequest\x12>\n" +
+	"\x16molotalk/v1/auth.proto\x12\vmolotalk.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a\x17molotalk/v1/rules.proto\x1a\x17molotalk/v1/types.proto\"\xcd\x01\n" +
+	"\x0fRegisterRequest\x12A\n" +
 	"\n" +
-	"identifier\x18\x01 \x01(\tB\x1e\xbaH\x1br\x19\x10\x01\x18\xfe\x012\x12^[^\\p{Lu}\\p{Lt}]*$R\n" +
+	"identifier\x18\x01 \x01(\tB!\xbaH\x1er\x1c\x10\x03\x18 2\x16^[a-z][a-z0-9_]{2,31}$R\n" +
 	"identifier\x12,\n" +
 	"\fdisplay_name\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18@R\vdisplayName\x12%\n" +
-	"\bpassword\x18\x03 \x01(\tB\t\xbaH\x06r\x04\x10\x06\x18@R\bpassword\"N\n" +
+	"\bpassword\x18\x03 \x01(\tB\t\xbaH\x06r\x04\x10\x06\x18@R\bpassword\x12\"\n" +
+	"\x05email\x18\x04 \x01(\tB\f\xe2A\x01\x02\xbaH\x05r\x03\x18\xfe\x01R\x05email\"N\n" +
 	"\x10RegisterResponse\x12:\n" +
 	"\x06tokens\x18\x01 \x01(\v2\x1a.molotalk.v1.SessionTokensB\x06\xbaH\x03\xc8\x01\x01R\x06tokens\"u\n" +
 	"\fLoginRequest\x12>\n" +

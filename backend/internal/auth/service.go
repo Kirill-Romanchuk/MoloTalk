@@ -9,7 +9,8 @@ import (
 
 // RegisterInput — входные данные регистрации до нормализации.
 type RegisterInput struct {
-	Identifier  string
+	Username    string
+	Email       string
 	DisplayName string
 	Password    string
 }
@@ -27,7 +28,11 @@ type TokenPair struct {
 // Register создаёт аккаунт, учётные данные, сеанс и refresh-хеш одной
 // транзакцией и возвращает пару после commit.
 func (m *Module) Register(ctx context.Context, input RegisterInput) (TokenPair, error) {
-	identifier, err := NormalizeIdentifier(input.Identifier)
+	username, err := NormalizeUsername(input.Username)
+	if err != nil {
+		return TokenPair{}, err
+	}
+	email, err := NormalizeEmail(input.Email)
 	if err != nil {
 		return TokenPair{}, err
 	}
@@ -48,14 +53,15 @@ func (m *Module) Register(ctx context.Context, input RegisterInput) (TokenPair, 
 		return TokenPair{}, err
 	}
 	session, pair, err := m.prepareSession(ctx, Profile{
-		ID: accountID.String(), Identifier: identifier, DisplayName: input.DisplayName,
+		ID: accountID.String(), Username: username, DisplayName: input.DisplayName,
 	})
 	if err != nil {
 		return TokenPair{}, err
 	}
 	if err := m.deps.Accounts.CreateWithSession(ctx, Registration{
 		AccountID:        session.AccountID,
-		Identifier:       identifier,
+		Username:         username,
+		Email:            email,
 		DisplayName:      input.DisplayName,
 		PasswordHash:     passwordHash,
 		SessionID:        session.SessionID,
@@ -63,9 +69,6 @@ func (m *Module) Register(ctx context.Context, input RegisterInput) (TokenPair, 
 		CreatedAt:        session.CreatedAt,
 		SessionExpiresAt: session.ExpiresAt,
 	}); err != nil {
-		if errors.Is(err, ErrIdentifierTaken) {
-			return TokenPair{}, ErrIdentifierTaken
-		}
 		return TokenPair{}, err
 	}
 	return pair, nil

@@ -9,12 +9,14 @@ export function ProfileScreen() {
       <h1>Профиль</h1>
       {profile ? (
         <p>
-          Вы вошли как <strong>{profile.displayName}</strong> ({profile.id})
+          Вы вошли как <strong>{profile.displayName}</strong> ({profile.username ? `@${profile.username}` : profile.id})
         </p>
       ) : (
         <p className="hint">Профиль ещё не загружен.</p>
       )}
-      {error ? <p className="error" role="alert">{error}</p> : null}
+      {error === "profile_request_failed" ? (
+        <p className="error" role="alert">Не удалось загрузить профиль. Попробуйте ещё раз.</p>
+      ) : null}
       <button type="button" onClick={() => void actions.loadProfile()}>
         Загрузить профиль
       </button>

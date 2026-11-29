@@ -1116,7 +1116,8 @@
             "title": "identifier",
             "maxLength": 254,
             "minLength": 1,
-            "pattern": "^[^\\p{Lu}\\p{Lt}]*$"
+            "pattern": "^[^\\p{Lu}\\p{Lt}]*$",
+            "description": "Канонический username или приватный e-mail."
           },
           "password": {
             "type": "string",
@@ -1724,9 +1725,10 @@
           "identifier": {
             "type": "string",
             "title": "identifier",
-            "maxLength": 254,
-            "minLength": 1,
-            "pattern": "^[^\\p{Lu}\\p{Lt}]*$"
+            "maxLength": 32,
+            "minLength": 3,
+            "pattern": "^[a-z][a-z0-9_]{2,31}$",
+            "description": "Канонический публичный username. Имя поля сохранено для совместимости wire."
           },
           "displayName": {
             "type": "string",
@@ -1740,9 +1742,18 @@
             "maxLength": 64,
             "minLength": 6,
             "description": "Состав пароля проверяет Auth; контракт ограничивает только длину."
+          },
+          "email": {
+            "type": "string",
+            "title": "email",
+            "maxLength": 254,
+            "description": "Приватный адрес. Используется только для регистрации и входа."
           }
         },
         "title": "RegisterRequest",
+        "required": [
+          "email"
+        ],
         "additionalProperties": false
       },
       "molotalk.v1.RegisterResponse": {
@@ -2310,7 +2321,8 @@
             "title": "identifier",
             "maxLength": 254,
             "minLength": 1,
-            "pattern": "^[^\\p{Lu}\\p{Lt}]*$"
+            "pattern": "^[^\\p{Lu}\\p{Lt}]*$",
+            "description": "Legacy-поле собственного профиля, содержит только публичный username."
           },
           "displayName": {
             "type": "string",
@@ -2325,6 +2337,16 @@
             ],
             "title": "avatar_attachment_id",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
+          },
+          "username": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "title": "username",
+            "maxLength": 32,
+            "minLength": 3,
+            "pattern": "^[a-z][a-z0-9_]{2,31}$"
           }
         },
         "title": "User",

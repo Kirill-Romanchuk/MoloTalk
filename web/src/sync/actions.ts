@@ -1,36 +1,26 @@
-import type { ApiPort, SocketPort } from "./ports";
+import type { SessionActions } from "./authSession";
+import type { SocketPort } from "./ports";
 import type { Store } from "../state/store";
 
-export interface AppActions {
+interface RealtimeActions {
   selectChat(chatId: string): void;
-  loadProfile(): Promise<void>;
   startRealtime(): void;
   stopRealtime(): void;
 }
 
+export type AppActions = RealtimeActions & SessionActions;
+
 export interface ActionDeps {
   store: Store;
-  api: ApiPort;
   socket: SocketPort;
 }
 
-export function createActions({ store, api, socket }: ActionDeps): AppActions {
+export function createActions({ store, socket }: ActionDeps): RealtimeActions {
   let unsubscribe: (() => void) | null = null;
 
   return {
     selectChat(chatId) {
       store.update({ selectedChatId: chatId });
-    },
-
-    async loadProfile() {
-      try {
-        const profile = await api.getMe();
-        store.update({ profile, error: null });
-      } catch {
-        // Текст ошибки транспорта не попадает в состояние: он может содержать
-        // служебные данные. Хранится безопасная категория.
-        store.update({ error: "profile_request_failed" });
-      }
     },
 
     startRealtime() {

@@ -4,19 +4,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AppProvider } from "../../app/AppProvider";
 import { createApp } from "../../app/createApp";
-import type { ApiPort, SocketPort } from "../../sync/ports";
+import type { SocketPort } from "../../sync/ports";
+import { authApi, sharedSession } from "../../sync/test/authFixtures";
 import { DialogsScreen } from "./DialogsScreen";
 
-const api: ApiPort = {
-  getMe: async () => ({ id: "01ARZ3NDEKTSV4RRFFQ69G5FA1", displayName: "Alice" }),
-};
+const api = authApi();
 const socket: SocketPort = { connect: () => () => {} };
 
 afterEach(cleanup);
 
 describe("DialogsScreen", () => {
   it("passes the selected chat id to the action", () => {
-    const app = createApp({ api, socket });
+    const app = createApp({ api, socket, session: sharedSession().tab() });
     const selectChat = vi.spyOn(app.actions, "selectChat");
 
     render(
@@ -34,7 +33,12 @@ describe("DialogsScreen", () => {
   });
 
   it("marks the selected chat", () => {
-    const app = createApp({ api, socket, initial: { selectedChatId: "01ARZ3NDEKTSV4RRFFQ69G5FA5" } });
+    const app = createApp({
+      api,
+      socket,
+      session: sharedSession().tab(),
+      initial: { selectedChatId: "01ARZ3NDEKTSV4RRFFQ69G5FA5" },
+    });
 
     render(
       <AppProvider app={app}>

@@ -6,7 +6,29 @@ import type { Profile } from "../state/store";
 // UI об этих интерфейсах не знает: он вызывает действия приложения.
 
 export interface ApiPort {
-  getMe(): Promise<Profile>;
+  register(input: Registration): Promise<SessionTokens>;
+  login(input: Credentials): Promise<SessionTokens>;
+  getMe(accessToken: string): Promise<Profile>;
+  refreshToken(refreshToken: string): Promise<SessionTokens>;
+  logout(accessToken: string): Promise<void>;
+}
+
+export interface Credentials {
+  identifier: string;
+  password: string;
+}
+
+export interface Registration extends Credentials {
+  displayName: string;
+  email: string;
+}
+
+export interface SessionTokens {
+  sessionId: string;
+  accessToken: string;
+  refreshToken: string;
+  accessExpiresAt: number;
+  refreshExpiresAt: number;
 }
 
 // Серверные кадры Gateway: всё, что браузер получает от сервера, кроме ошибок.

@@ -46,7 +46,7 @@ func TestBasicIsDeterministicAcrossDatabases(t *testing.T) {
 	loadBasic(t, second)
 
 	queries := []string{
-		`SELECT id, identifier, display_name, created_at FROM users ORDER BY id`,
+		`SELECT id, username, email, display_name, created_at FROM users ORDER BY id`,
 		`SELECT id, created_by_id, COALESCE(client_request_id::text, ''), COALESCE(create_request_hash, ''),
 		        kind, COALESCE(name, ''), COALESCE(owner_id::text, ''), COALESCE(direct_pair_key, ''), created_at
 		 FROM channels ORDER BY id`,
@@ -160,8 +160,8 @@ func TestLoaderRollsBackInvalidSet(t *testing.T) {
 	ctx := context.Background()
 
 	statements := []string{
-		`INSERT INTO users (id, identifier, display_name, created_at)
-		 VALUES ('01ARZ3NDEKTSV4RRFFQ69G5FA1', 'alice@example.com', 'Alice', '2026-10-19T09:00:00Z')`,
+		`INSERT INTO users (id, username, email, display_name, created_at)
+		 VALUES ('01ARZ3NDEKTSV4RRFFQ69G5FA1', 'alice', 'alice@example.com', 'Alice', '2026-10-19T09:00:00Z')`,
 		`INSERT INTO user_auth (user_id, password_hash, password_changed_at)
 		 VALUES ('01ARZ3NDEKTSV4RRFFQ69G5FA9', 'hash', '2026-10-19T09:00:00Z')`,
 	}

@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/mail"
+	"regexp"
 	"strings"
 	"unicode/utf8"
 )
@@ -41,8 +43,11 @@ func (e *InvalidInputError) Error() string {
 	return e.Message
 }
 
-// ErrIdentifierTaken сообщает о конфликте уникального идентификатора.
-var ErrIdentifierTaken = errors.New("auth: identifier already taken")
+// ErrUsernameTaken сообщает о конфликте публичного username.
+var ErrUsernameTaken = errors.New("auth: username already taken")
+
+// ErrEmailTaken сообщает о конфликте приватного адреса регистрации.
+var ErrEmailTaken = errors.New("auth: email already taken")
 
 // ErrUnauthenticated сообщает об отказе проверки идентичности.
 var ErrUnauthenticated = errors.New("auth: unauthenticated")
@@ -53,8 +58,7 @@ var ErrProfileNotFound = errors.New("auth: profile not found")
 // ErrStorageUnavailable означает, что Auth не может обратиться к PostgreSQL.
 var ErrStorageUnavailable = errors.New("auth: storage unavailable")
 
-// NormalizeIdentifier канонизирует логин или e-mail для хранения.
-// Хранение и уникальность работают с нижним регистром без крайних пробелов.
+// NormalizeIdentifier канонизирует username или e-mail для входа.
 func NormalizeIdentifier(raw string) (string, error) {
 	identifier := strings.ToLower(strings.TrimSpace(raw))
 	if identifier == "" {
@@ -64,6 +68,36 @@ func NormalizeIdentifier(raw string) (string, error) {
 		return "", &InvalidInputError{Message: "identifier: exceeds the allowed length"}
 	}
 	return identifier, nil
+}
+
+var usernamePattern = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{2,31}$`)
+
+// NormalizeUsername проверяет формат нового аккаунта и приводит его к канону.
+func NormalizeUsername(raw string) (string, error) {
+	username := strings.TrimSpace(raw)
+	if !usernamePattern.MatchString(username) {
+		return "", &InvalidInputError{Message: "username: invalid format"}
+	}
+	return strings.ToLower(username), nil
+}
+
+// NormalizeEmail принимает один голый ASCII-адрес и не возвращает его в ошибках.
+func NormalizeEmail(raw string) (string, error) {
+	value := strings.TrimSpace(raw)
+	invalid := &InvalidInputError{Message: "email: invalid format"}
+	if len(value) > IdentifierMaxLength || strings.Count(value, "@") != 1 {
+		return "", invalid
+	}
+	for _, char := range value {
+		if char < '!' || char > '~' {
+			return "", invalid
+		}
+	}
+	address, err := mail.ParseAddress(value)
+	if err != nil || address.Name != "" || address.Address != value {
+		return "", invalid
+	}
+	return strings.ToLower(value), nil
 }
 
 // ValidateDisplayName отклоняет имя из одних пробельных символов.

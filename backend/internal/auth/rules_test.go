@@ -95,6 +95,37 @@ func TestNormalizeIdentifier(t *testing.T) {
 	}
 }
 
+func TestNormalizeUsername(t *testing.T) {
+	t.Parallel()
+	for _, input := range []string{"Ab3", strings.Repeat("a", 32), "  Alice_2  "} {
+		got, err := auth.NormalizeUsername(input)
+		if err != nil || got != strings.ToLower(strings.TrimSpace(input)) {
+			t.Errorf("valid username %q: %q, %v", input, got, err)
+		}
+	}
+	for _, input := range []string{"ab", strings.Repeat("a", 33), "1alice", "_alice", "a-lice", "@alice", "алиса", "Kate"} {
+		if _, err := auth.NormalizeUsername(input); err == nil {
+			t.Errorf("accepted invalid username %q", input)
+		}
+	}
+}
+
+func TestNormalizeEmail(t *testing.T) {
+	t.Parallel()
+	got, err := auth.NormalizeEmail(" Alice+Tag@EXAMPLE.COM ")
+	if err != nil || got != "alice+tag@example.com" {
+		t.Fatalf("valid address did not normalize: %v", err)
+	}
+	for _, input := range []string{
+		"", "missing-domain@", "@example.com", "no-address", "alice..tag@example.com", "почта@example.com",
+		"Alice <alice@example.com>", "alice@example.com,bob@example.com", strings.Repeat("a", 255) + "@example.com",
+	} {
+		if _, err := auth.NormalizeEmail(input); err == nil || err.Error() != "email: invalid format" {
+			t.Error("invalid address did not get a safe field error")
+		}
+	}
+}
+
 func TestValidateDisplayName(t *testing.T) {
 	t.Parallel()
 

@@ -20,7 +20,7 @@ const (
 // Profile — публичные данные собственного профиля.
 type Profile struct {
 	ID                 string
-	Identifier         string
+	Username           string
 	DisplayName        string
 	AvatarAttachmentID *string
 }
@@ -41,7 +41,8 @@ type AccessToken struct {
 // Пароль уже захеширован, refresh token представлен только хешем.
 type Registration struct {
 	AccountID        string
-	Identifier       string
+	Username         string
+	Email            string
 	DisplayName      string
 	PasswordHash     string
 	SessionID        string

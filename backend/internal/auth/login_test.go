@@ -43,7 +43,7 @@ func TestLoginIssuesSessionForExistingAccount(t *testing.T) {
 
 	accounts, sessions, hasher, codec, refresh, deps := dependencies(t)
 	hasher.verified = true
-	profile := auth.Profile{ID: "01ARZ3NDEKTSV4RRFFQ69G5FA3", Identifier: "alice@example.com"}
+	profile := auth.Profile{ID: "01ARZ3NDEKTSV4RRFFQ69G5FA3", Username: "alice"}
 	store := &loginStore{credentials: auth.LoginCredentials{Profile: profile, PasswordHash: "encoded-hash"}}
 	deps.LoginAttempts = store
 	pair, err := auth.New(deps).Login(t.Context(), auth.LoginInput{Identifier: "  alice@example.com ", Password: "legacy"})
@@ -54,7 +54,7 @@ func TestLoginIssuesSessionForExistingAccount(t *testing.T) {
 		t.Fatal("Login must create one session for the existing account")
 	}
 	session := sessions.created[0]
-	if store.identifier != profile.Identifier || store.key != sha256.Sum256([]byte(profile.Identifier)) {
+	if store.identifier != "alice@example.com" || store.key != sha256.Sum256([]byte("alice@example.com")) {
 		t.Fatal("credentials and rate window did not use the normalized identifier")
 	}
 	if hasher.lastVerify != "legacy|encoded-hash" {

@@ -99,7 +99,7 @@ func TestAuthWiresProtectedIntrospection(t *testing.T) {
 	const identifier = "alice"
 	const testPassword = "Secret1!"
 	if _, err := public.Register(ctx, &molotalkv1.RegisterRequest{
-		Identifier: identifier, DisplayName: "Alice", Password: testPassword,
+		Identifier: identifier, Email: "alice@example.com", DisplayName: "Alice", Password: testPassword,
 	}); err != nil {
 		t.Fatalf("Register: %v", err)
 	}

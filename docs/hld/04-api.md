@@ -20,8 +20,8 @@
 
 | DTO | Поля | Семантика |
 | --- | --- | --- |
-| User | id: Id<br>identifier?: string<br>displayName: string<br>avatarAttachmentId?: Id | Пароль и токены не входят. identifier (логин или e-mail) возвращается только самому пользователю в GetMe, UpdateProfile и SessionTokens. |
-| SessionTokens | user: User<br>sessionId: Id<br>accessToken: string<br>refreshToken: string<br>accessExpiresAt: Timestamp<br>refreshExpiresAt: Timestamp | Результат регистрации, входа и ротации. user содержит собственный identifier; оба времени истечения обязательны. |
+| User | id: Id<br>identifier?: string<br>displayName: string<br>avatarAttachmentId?: Id<br>username?: string | Username — публичный. Для совместимости поле identifier возвращает тот же username в собственных ответах Auth. E-mail остаётся приватным. |
+| SessionTokens | user: User<br>sessionId: Id<br>accessToken: string<br>refreshToken: string<br>accessExpiresAt: Timestamp<br>refreshExpiresAt: Timestamp | Результат регистрации, входа и ротации. User содержит публичный username. Оба времени истечения обязательны. |
 | Member | user: User<br>role: OWNER\|ADMIN\|MEMBER<br>joinedAt: Timestamp | OWNER вычисляется по ownerId; role определяет доступные действия. Данные User не содержат чужой identifier. |
 | Chat | id: Id<br>kind: DIRECT\|GROUP<br>name?: string<br>ownerId?: Id<br>members: Member[]<br>unreadCount: int<br>lastMessageId?: Id<br>lastMessage?: Message<br>closedAt?: Timestamp | name и ownerId заданы только для GROUP. unreadCount совпадает с ReadState этого чата. lastMessage — последнее неудалённое сообщение. |
 | Attachment | id: Id<br>purpose: AVATAR\|MESSAGE_ATTACHMENT<br>status: PENDING\|READY\|REJECTED<br>filename: string<br>contentType: string<br>sizeBytes: int32<br>hasThumbnail: bool | PENDING — проверка не завершена; READY — файл готов; REJECTED — проверка не пройдена. hasThumbnail указывает наличие миниатюры. |
@@ -43,14 +43,14 @@
 
 | Метод | Запрос | Ответ | Доступ и результат |
 | --- | --- | --- | --- |
-| Register | identifier*: string<br>displayName*: string<br>password*: string | tokens*: SessionTokens | Публичный. identifier — логин или e-mail до 254 символов, хранится в нижнем регистре и сравнивается без учёта регистра; displayName — 1–64 символа, не из одних пробелов. Атомарно создаёт уникальную учётную запись, учётные данные и первоначальный сеанс; пара возвращается после commit. Пароль проверяется по F_Pwd_1–3. Занятый identifier — already_exists. |
-| Login | identifier*: string<br>password*: string | tokens*: SessionTokens | Публичный. Создаёт независимый сеанс для верных учётных данных. Неверная пара — unauthenticated без уточнения поля. После 5 неудачных попыток одного нормализованного identifier за 15 минут — resource_exhausted до конца окна; окно хранится в PostgreSQL. |
+| Register | identifier*: string<br>displayName*: string<br>password*: string<br>email*: string | tokens*: SessionTokens | Публичный. identifier — канонический публичный username по маске `^[a-z][a-z0-9_]{2,31}$`. Email — отдельный приватный ASCII-адрес до 254 символов. Формат и уникальность проверяются без письма. DisplayName — 1–64 символа с непробельным содержимым. Auth атомарно создаёт аккаунт, учётные данные и начальный сеанс. Пароль проверяется по F_Pwd_1–3. Занятый username либо e-mail даёт already_exists с указанием поля. |
+| Login | identifier*: string<br>password*: string | tokens*: SessionTokens | Публичный. identifier — канонический username или e-mail в нижнем регистре. Создаёт независимый сеанс для верных учётных данных. Неверная пара — unauthenticated без уточнения поля. После 5 неудачных попыток одного нормализованного identifier за 15 минут — resource_exhausted до конца окна. Окно хранится в PostgreSQL. |
 | RefreshToken | refreshToken*: string | tokens*: SessionTokens | Публичный. Атомарно погашает одноразовый refresh token, продлевает тот же сеанс на 30 суток от ротации и возвращает новую пару после commit. Повторное предъявление погашенного токена действующего сеанса отзывает этот сеанс и возвращает unauthenticated, в том числе после истечения исходного токена. Просроченный, неизвестный токен или неактивный сеанс — unauthenticated. |
 | Logout | allSessions: bool | {} | Пользователь; sub и sid берутся из локально проверенного access JWT. Отзывает текущий sessionId, при allSessions = true — все сеансы. Gateway закрывает их WebSocket при уведомлении или проверке сеанса. Повтор не создаёт нового эффекта; access token действует до своего exp. |
-| GetMe | {} | user*: User | Пользователь; sub берётся из локально проверенного access JWT. Возвращает текущий профиль, включая identifier. |
+| GetMe | {} | user*: User | Пользователь. Sub берётся из локально проверенного access JWT. Ответ содержит текущий профиль с username. |
 | UpdateProfile | displayName: string<br>avatarAttachmentId: Id<br>clearAvatar: bool | user*: User | Пользователь. Применяет переданные поля; имя — 1–64 символа, не из одних пробелов. Аватар должен быть READY, иметь purpose = AVATAR и принадлежать пользователю, иначе failed_precondition. clearAvatar = true удаляет аватар; одновременно с avatarAttachmentId — invalid_argument. |
 | ChangePassword | currentPassword*: string<br>newPassword*: string<br>newPasswordConfirmation*: string | {} | Пользователь. Проверяет текущий пароль, совпадение новых полей и F_Pwd_1–3. Неверный текущий пароль — invalid_argument. После смены пароля остальные сеансы отзываются, текущий сохраняется. |
-| SearchUsers | query*: string<br>limit: int | users*: User[] | Пользователь. query — 2–100 символов; по имени ищется начало слова, по identifier — только полное совпадение. limit — 20 по умолчанию, максимум 50. Текущий пользователь исключён; identifier других пользователей не возвращается. |
+| SearchUsers | query*: string<br>limit: int | users*: User[] | Пользователь. Query — 2–100 символов. Используется начало слова отображаемого имени или точный username без учёта регистра. Префикс `@` задаёт точный поиск username. Limit — 20 по умолчанию, максимум 50. Текущий пользователь исключается. Ответ содержит публичный username, поля identifier и e-mail отсутствуют. |
 | IntrospectSession | sessionId*: Id<br>userId*: Id | active*: bool | Внутренний. Проверяет существование, срок и отсутствие отзыва сеанса, его принадлежность userId. sid и sub берутся из проверенного access token. Вызывается Gateway при IDENTIFY и перед выдачей событий. |
 
 <a name="section-4-4"></a>
@@ -134,7 +134,7 @@ PrepareUpload проверяет заявленные параметры, Comple
 | 401 | unauthenticated | Отозванный/истёкший сеанс, просроченный токен либо неверные учётные данные при входе. |
 | 403 | permission_denied | Участник чата не имеет необходимой роли, авторства или права подтверждать сообщение. |
 | 404 | not_found | Сущность отсутствует либо текущий пользователь не имеет доступа; существование чужих объектов не раскрывается. |
-| 409 | already_exists | Занятый identifier либо конфликт ключа повторного создания группы/отправки сообщения. |
+| 409 | already_exists | Занятый username или e-mail либо конфликт ключа повторного создания группы/отправки сообщения. |
 | 409 | aborted | Устаревшая expectedRevision при EditMessage. |
 | 429 | resource_exhausted | Превышена частота запросов, включая неудачные попытки входа. |
 | 503 | unavailable | Недоступна обязательная зависимость операции. |

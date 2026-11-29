@@ -7,12 +7,18 @@ export interface ChatSummary {
 export interface Profile {
   id: string;
   displayName: string;
+  username?: string;
 }
 
 export type ConnectionStatus = "closed" | "connecting" | "open" | "ready";
+export type SessionStatus = "restoring" | "anonymous" | "authenticated";
+export type SessionNotice = "session_expired" | "session_unavailable" | "logout_failed" | "logout_unconfirmed";
 
 export interface AppState {
   connection: ConnectionStatus;
+  session: SessionStatus;
+  sessionNotice: SessionNotice | null;
+  logoutPending: boolean;
   profile: Profile | null;
   chats: ChatSummary[];
   selectedChatId: string | null;
@@ -47,6 +53,9 @@ function cloneState(state: AppState): AppState {
 export function createInitialState(overrides: Partial<AppState> = {}): AppState {
   return cloneState({
     connection: "closed",
+    session: "restoring",
+    sessionNotice: null,
+    logoutPending: false,
     profile: null,
     chats: [
       { id: "01ARZ3NDEKTSV4RRFFQ69G5FA4", title: "Alice", kind: "direct" },

@@ -15,7 +15,8 @@ skinparam nodesep 48
 skinparam ranksep 28
 entity "users" as users {
   {field} * id : ulid <<PK>>
-  {field} * identifier : text <<UQ>>
+  {field} * username : text <<UQ>>
+  {field} * email : text <<UQ>>
   {field} * display_name : text
   {field} avatar_attachment_id : ulid <<FK,UQ>>
   {field} * created_at : timestamptz

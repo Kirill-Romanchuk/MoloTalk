@@ -19,6 +19,7 @@ import (
 
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/migrations"
 	"github.com/MoloTeam/MoloTalk/backend/internal/testenv"
+	sqlmigrations "github.com/MoloTeam/MoloTalk/backend/migrations"
 )
 
 func TestMain(m *testing.M) {
@@ -42,19 +43,19 @@ func TestReapplyKeepsData(t *testing.T) {
 	db := prepare(t)
 	ctx := context.Background()
 
-	mustExec(t, db, `INSERT INTO users (id, identifier, display_name, created_at)
-		VALUES ('01ARZ3NDEKTSV4RRFFQ69G5FA1', 'alice@example.com', 'Alice', '2026-10-19T09:00:00Z')`)
+	mustExec(t, db, `INSERT INTO users (id, username, email, display_name, created_at)
+		VALUES ('01ARZ3NDEKTSV4RRFFQ69G5FA1', 'alice', 'alice@example.com', 'Alice', '2026-10-19T09:00:00Z')`)
 
 	if err := migrations.Apply(ctx, db); err != nil {
 		t.Fatalf("second apply: %v", err)
 	}
 
 	var versions int
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM goose_db_version WHERE version_id = 1`).Scan(&versions); err != nil {
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM goose_db_version WHERE version_id = 2`).Scan(&versions); err != nil {
 		t.Fatalf("count versions: %v", err)
 	}
 	if versions != 1 {
-		t.Fatalf("version 1 recorded %d times, want 1", versions)
+		t.Fatalf("version 2 recorded %d times, want 1", versions)
 	}
 
 	var displayName string
@@ -101,7 +102,7 @@ func TestBrokenMigrationRollsBack(t *testing.T) {
 	ctx := context.Background()
 
 	broken := fstest.MapFS{
-		"00002_broken.sql": &fstest.MapFile{Data: []byte(`-- +goose Up
+		"00003_broken.sql": &fstest.MapFile{Data: []byte(`-- +goose Up
 CREATE TABLE broken_table (id integer);
 INSERT INTO missing_table VALUES (1);
 
@@ -124,11 +125,11 @@ DROP TABLE broken_table;
 	}
 
 	var recorded int
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM goose_db_version WHERE version_id = 2`).Scan(&recorded); err != nil {
-		t.Fatalf("count version 2: %v", err)
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM goose_db_version WHERE version_id = 3`).Scan(&recorded); err != nil {
+		t.Fatalf("count version 3: %v", err)
 	}
 	if recorded != 0 {
-		t.Fatalf("version 2 recorded %d times, want 0", recorded)
+		t.Fatalf("version 3 recorded %d times, want 0", recorded)
 	}
 
 	var versions int
@@ -137,6 +138,29 @@ DROP TABLE broken_table;
 	}
 	if versions != 1 {
 		t.Fatalf("version 1 lost after failure: %d", versions)
+	}
+}
+
+func TestAccountFieldsUpgradeFromEmptyInitialSchema(t *testing.T) {
+	db := testenv.Shared(t).NewDatabase(t)
+	ctx := t.Context()
+	const initialFile = "00001_initial_schema.sql"
+	initial, err := sqlmigrations.Files.ReadFile(initialFile)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := migrations.ApplyFS(ctx, db, fstest.MapFS{initialFile: {Data: initial}}); err != nil {
+		t.Fatalf("apply initial schema: %v", err)
+	}
+	if err := migrations.Apply(ctx, db); err != nil {
+		t.Fatalf("upgrade initial schema: %v", err)
+	}
+	mustExec(t, db, `INSERT INTO users (id, username, email, display_name, created_at)
+		VALUES ('01ARZ3NDEKTSV4RRFFQ69G5FA1', 'alice', 'alice@example.com', 'Alice', now())`)
+	var username, email string
+	if err := db.QueryRowContext(ctx, `SELECT username, email FROM users`).Scan(&username, &email); err != nil ||
+		username != "alice" || email != "alice@example.com" {
+		t.Fatalf("read upgraded user: username=%q, email=%q, error=%v", username, email, err)
 	}
 }
 

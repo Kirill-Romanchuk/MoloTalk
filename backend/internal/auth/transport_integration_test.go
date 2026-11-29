@@ -112,9 +112,9 @@ func (tr *transport) post(t *testing.T, method, payload, requestID, bearer strin
 func TestLoginSessionsThroughPublicTransport(t *testing.T) {
 	f := newFixture(t)
 	transport := newTransport(t, f)
-	for _, identifier := range []string{"alice", "bob@example.com"} {
+	original := f.register(t, "alice")
+	for _, identifier := range []string{"alice", "alice@example.com"} {
 		t.Run(identifier, func(t *testing.T) {
-			original := f.register(t, identifier)
 			response, body := transport.post(t, "Login", `{"identifier":"`+identifier+`","password":"`+testPassword+`"}`, "req-login", "")
 			if response.StatusCode != http.StatusOK {
 				t.Fatalf("Login status = %d", response.StatusCode)
@@ -125,8 +125,12 @@ func TestLoginSessionsThroughPublicTransport(t *testing.T) {
 			}
 			tokens := login.GetTokens()
 			if tokens.GetSessionId() == "" || tokens.GetSessionId() == original.SessionID ||
-				tokens.GetUser().GetId() != original.Profile.ID || tokens.GetAccessToken() == "" || tokens.GetRefreshToken() == "" {
+				tokens.GetUser().GetId() != original.Profile.ID || tokens.GetUser().GetUsername() != "alice" ||
+				tokens.GetAccessToken() == "" || tokens.GetRefreshToken() == "" {
 				t.Fatal("Login did not return an independent session for the account")
+			}
+			if strings.Contains(string(body), "alice@example.com") || strings.Contains(transport.logs.String(), "alice@example.com") {
+				t.Fatal("Login exposed the private e-mail")
 			}
 
 			response, body = transport.post(t, "GetMe", `{}`, "req-login-getme", tokens.GetAccessToken())
@@ -172,10 +176,13 @@ func TestSessionLifecycleThroughPublicTransport(t *testing.T) {
 	f := newFixture(t)
 	transport := newTransport(t, f)
 
-	registerBody := `{"identifier":"alice@example.com","display_name":"Alice","password":"` + testPassword + `"}`
+	registerBody := `{"identifier":"alice","email":"alice@example.com","display_name":"Alice","password":"` + testPassword + `"}`
 	response, body := transport.post(t, "Register", registerBody, "req-register", "")
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("Register status = %d, body %s", response.StatusCode, body)
+	}
+	if strings.Contains(string(body), "alice@example.com") {
+		t.Fatal("Register response exposed the private e-mail")
 	}
 	var registered molotalkv1.RegisterResponse
 	if err := protojson.Unmarshal(body, &registered); err != nil {
@@ -194,17 +201,20 @@ func TestSessionLifecycleThroughPublicTransport(t *testing.T) {
 	if err := protojson.Unmarshal(body, &profile); err != nil {
 		t.Fatalf("decode GetMe: %v", err)
 	}
-	if profile.GetUser().GetIdentifier() != "alice@example.com" || profile.GetUser().GetDisplayName() != "Alice" {
+	if profile.GetUser().GetUsername() != "alice" || profile.GetUser().GetDisplayName() != "Alice" {
 		t.Errorf("profile = %+v", profile.GetUser())
 	}
-	if strings.Contains(string(body), testPassword) {
-		t.Fatal("GetMe response contains the password")
+	if strings.Contains(string(body), testPassword) || strings.Contains(string(body), "alice@example.com") {
+		t.Fatal("GetMe response exposed private registration data")
 	}
 
 	refreshBody := `{"refresh_token":"` + tokens.GetRefreshToken() + `"}`
 	response, body = transport.post(t, "RefreshToken", refreshBody, "req-refresh", "")
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("RefreshToken status = %d, body %s", response.StatusCode, body)
+	}
+	if strings.Contains(string(body), "alice@example.com") || strings.Contains(transport.logs.String(), "alice@example.com") {
+		t.Fatal("RefreshToken exposed the private e-mail")
 	}
 	var refreshed molotalkv1.RefreshTokenResponse
 	if err := protojson.Unmarshal(body, &refreshed); err != nil {
@@ -243,18 +253,29 @@ func TestTransportValidationAndErrorContract(t *testing.T) {
 	transport := newTransport(t, f)
 
 	response, body := transport.post(t, "Register",
-		`{"identifier":"Alice","display_name":"Alice","password":"`+testPassword+`"}`,
+		`{"identifier":"Alice","email":"alice@example.com","display_name":"Alice","password":"`+testPassword+`"}`,
 		"req-uppercase", "")
 	if response.StatusCode != http.StatusBadRequest {
 		t.Fatalf("uppercase status = %d, body %s", response.StatusCode, body)
 	}
 	assertTransportCode(t, body, "invalid_argument")
+	for _, payload := range []string{
+		`{"identifier":"alice","display_name":"Alice","password":"` + testPassword + `"}`,
+		`{"identifier":"alice","email":"invalid-example","display_name":"Alice","password":"` + testPassword + `"}`,
+	} {
+		response, body = transport.post(t, "Register", payload, "req-invalid-email", "")
+		if response.StatusCode != http.StatusBadRequest || !strings.Contains(string(body), "email: invalid format") ||
+			strings.Contains(string(body), "invalid-example") {
+			t.Fatalf("expected safe e-mail validation, got status %d", response.StatusCode)
+		}
+		assertTransportCode(t, body, "invalid_argument")
+	}
 	if count := f.count(t, `SELECT count(*) FROM users`); count != 0 {
 		t.Errorf("rejected request created %d users", count)
 	}
 
 	response, body = transport.post(t, "Register",
-		`{"identifier":"alice","display_name":"Alice","password":"abcdef"}`,
+		`{"identifier":"alice","email":"alice@example.com","display_name":"Alice","password":"abcdef"}`,
 		"req-policy", "")
 	if response.StatusCode != http.StatusBadRequest {
 		t.Fatalf("policy status = %d, body %s", response.StatusCode, body)
@@ -265,13 +286,13 @@ func TestTransportValidationAndErrorContract(t *testing.T) {
 	}
 
 	response, body = transport.post(t, "Register",
-		`{"identifier":"alice@example.com","display_name":"Alice","password":"`+testPassword+`"}`,
+		`{"identifier":"alice","email":"alice@example.com","display_name":"Alice","password":"`+testPassword+`"}`,
 		"req-agree", "")
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("baseline Register status = %d, body %s", response.StatusCode, body)
 	}
 	response, body = transport.post(t, "Register",
-		`{"identifier":"alice@example.com","display_name":"Duplicate","password":"`+testPassword+`"}`,
+		`{"identifier":"alice","email":"alice@example.com","display_name":"Duplicate","password":"`+testPassword+`"}`,
 		"req-conflict", "")
 	if response.StatusCode != http.StatusConflict {
 		t.Fatalf("conflict status = %d, body %s", response.StatusCode, body)
@@ -287,7 +308,7 @@ func TestTransportValidationAndErrorContract(t *testing.T) {
 
 func TestTransportDatabaseUnavailableIsSafeAndCorrelated(t *testing.T) {
 	f := newFixture(t)
-	pair := f.register(t, "alice@example.com")
+	pair := f.register(t, "alice")
 	const sensitiveDetail = "test-only-sensitive-driver-detail"
 	config := f.pool.Config()
 	config.ConnConfig.DialFunc = func(context.Context, string, string) (net.Conn, error) {
@@ -318,7 +339,7 @@ func TestTransportDatabaseUnavailableIsSafeAndCorrelated(t *testing.T) {
 			}
 			assertTransportCode(t, body, "unavailable")
 			logs := transport.logs.String()
-			for _, secret := range []string{sensitiveDetail, searchQuery, pair.AccessToken, pair.Profile.Identifier} {
+			for _, secret := range []string{sensitiveDetail, searchQuery, pair.AccessToken, "alice@example.com"} {
 				if strings.Contains(string(body), secret) || strings.Contains(logs, secret) {
 					t.Fatal("private data leaked from the transport")
 				}

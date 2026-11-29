@@ -383,11 +383,13 @@ func (PresenceStatus) EnumDescriptor() ([]byte, []int) {
 }
 
 type User struct {
-	state              protoimpl.MessageState `protogen:"open.v1"`
-	Id                 string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Identifier         *string                `protobuf:"bytes,2,opt,name=identifier,proto3,oneof" json:"identifier,omitempty"`
-	DisplayName        string                 `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
-	AvatarAttachmentId *string                `protobuf:"bytes,4,opt,name=avatar_attachment_id,json=avatarAttachmentId,proto3,oneof" json:"avatar_attachment_id,omitempty"`
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	// Legacy-поле собственного профиля, содержит только публичный username.
+	Identifier         *string `protobuf:"bytes,2,opt,name=identifier,proto3,oneof" json:"identifier,omitempty"`
+	DisplayName        string  `protobuf:"bytes,3,opt,name=display_name,json=displayName,proto3" json:"display_name,omitempty"`
+	AvatarAttachmentId *string `protobuf:"bytes,4,opt,name=avatar_attachment_id,json=avatarAttachmentId,proto3,oneof" json:"avatar_attachment_id,omitempty"`
+	Username           *string `protobuf:"bytes,5,opt,name=username,proto3,oneof" json:"username,omitempty"`
 	unknownFields      protoimpl.UnknownFields
 	sizeCache          protoimpl.SizeCache
 }
@@ -446,6 +448,13 @@ func (x *User) GetDisplayName() string {
 func (x *User) GetAvatarAttachmentId() string {
 	if x != nil && x.AvatarAttachmentId != nil {
 		return *x.AvatarAttachmentId
+	}
+	return ""
+}
+
+func (x *User) GetUsername() string {
+	if x != nil && x.Username != nil {
+		return *x.Username
 	}
 	return ""
 }
@@ -1186,16 +1195,18 @@ var File_molotalk_v1_types_proto protoreflect.FileDescriptor
 
 const file_molotalk_v1_types_proto_rawDesc = "" +
 	"\n" +
-	"\x17molotalk/v1/types.proto\x12\vmolotalk.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17molotalk/v1/rules.proto\"\xfe\x01\n" +
+	"\x17molotalk/v1/types.proto\x12\vmolotalk.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1fgoogle/api/field_behavior.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x17molotalk/v1/rules.proto\"\xcf\x02\n" +
 	"\x04User\x12\x19\n" +
 	"\x02id\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x88\xf4\x03\x01R\x02id\x12C\n" +
 	"\n" +
 	"identifier\x18\x02 \x01(\tB\x1e\xbaH\x1br\x19\x10\x01\x18\xfe\x012\x12^[^\\p{Lu}\\p{Lt}]*$H\x00R\n" +
 	"identifier\x88\x01\x01\x12,\n" +
 	"\fdisplay_name\x18\x03 \x01(\tB\t\xbaH\x06r\x04\x10\x01\x18@R\vdisplayName\x12@\n" +
-	"\x14avatar_attachment_id\x18\x04 \x01(\tB\t\xbaH\x06r\x04\x88\xf4\x03\x01H\x01R\x12avatarAttachmentId\x88\x01\x01B\r\n" +
+	"\x14avatar_attachment_id\x18\x04 \x01(\tB\t\xbaH\x06r\x04\x88\xf4\x03\x01H\x01R\x12avatarAttachmentId\x88\x01\x01\x12B\n" +
+	"\busername\x18\x05 \x01(\tB!\xbaH\x1er\x1c\x10\x03\x18 2\x16^[a-z][a-z0-9_]{2,31}$H\x02R\busername\x88\x01\x01B\r\n" +
 	"\v_identifierB\x17\n" +
-	"\x15_avatar_attachment_id\"\xb1\x01\n" +
+	"\x15_avatar_attachment_idB\v\n" +
+	"\t_username\"\xb1\x01\n" +
 	"\x06Member\x12-\n" +
 	"\x04user\x18\x01 \x01(\v2\x11.molotalk.v1.UserB\x06\xbaH\x03\xc8\x01\x01R\x04user\x127\n" +
 	"\x04role\x18\x02 \x01(\x0e2\x17.molotalk.v1.MemberRoleB\n" +

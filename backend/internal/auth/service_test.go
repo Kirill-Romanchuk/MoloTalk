@@ -54,7 +54,8 @@ func TestRegisterPersistsNormalizedAccountAndInitialSession(t *testing.T) {
 	module := auth.New(deps)
 
 	pair, err := module.Register(context.Background(), auth.RegisterInput{
-		Identifier:  " Alice@Example.COM ",
+		Username:    " Alice ",
+		Email:       " Alice@Example.COM ",
 		DisplayName: "Alice",
 		Password:    "Secret1!",
 	})
@@ -66,8 +67,8 @@ func TestRegisterPersistsNormalizedAccountAndInitialSession(t *testing.T) {
 		t.Fatalf("created registrations = %d, want 1", len(accountStore.created))
 	}
 	registration := accountStore.created[0]
-	if registration.Identifier != "alice@example.com" {
-		t.Errorf("stored identifier = %q, want canonical lower case", registration.Identifier)
+	if registration.Username != "alice" || registration.Email != "alice@example.com" {
+		t.Error("registration did not persist the canonical username and e-mail")
 	}
 	if registration.AccountID != "01ARZ3NDEKTSV4RRFFQ69G5FA1" || registration.SessionID != "01ARZ3NDEKTSV4RRFFQ69G5FA2" {
 		t.Errorf("ids = %q/%q", registration.AccountID, registration.SessionID)
@@ -106,7 +107,8 @@ func TestRegisterRejectsPolicyBeforePersistence(t *testing.T) {
 	module := auth.New(deps)
 
 	_, err := module.Register(context.Background(), auth.RegisterInput{
-		Identifier:  "alice",
+		Username:    "alice",
+		Email:       "alice@example.com",
 		DisplayName: "Alice",
 		Password:    "weak",
 	})
@@ -127,7 +129,8 @@ func TestRegisterDoesNotPersistWhenTokenIssueFails(t *testing.T) {
 	module := auth.New(deps)
 
 	if _, err := module.Register(context.Background(), auth.RegisterInput{
-		Identifier:  "alice",
+		Username:    "alice",
+		Email:       "alice@example.com",
 		DisplayName: "Alice",
 		Password:    "Secret1!",
 	}); err == nil {
@@ -138,20 +141,21 @@ func TestRegisterDoesNotPersistWhenTokenIssueFails(t *testing.T) {
 	}
 }
 
-func TestRegisterMapsIdentifierConflict(t *testing.T) {
+func TestRegisterMapsUsernameConflict(t *testing.T) {
 	t.Parallel()
 
 	accountStore, _, _, _, _, deps := dependencies(t)
-	accountStore.err = auth.ErrIdentifierTaken
+	accountStore.err = auth.ErrUsernameTaken
 	module := auth.New(deps)
 
 	_, err := module.Register(context.Background(), auth.RegisterInput{
-		Identifier:  "alice",
+		Username:    "alice",
+		Email:       "alice@example.com",
 		DisplayName: "Alice",
 		Password:    "Secret1!",
 	})
-	if !errors.Is(err, auth.ErrIdentifierTaken) {
-		t.Fatalf("error = %v, want ErrIdentifierTaken", err)
+	if !errors.Is(err, auth.ErrUsernameTaken) {
+		t.Fatalf("error = %v, want ErrUsernameTaken", err)
 	}
 }
 
@@ -165,7 +169,7 @@ func TestRefreshRotatesAndReturnsPair(t *testing.T) {
 		SessionID: "01ARZ3NDEKTSV4RRFFQ69G5FA2",
 		Profile: auth.Profile{
 			ID:          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
-			Identifier:  "alice",
+			Username:    "alice",
 			DisplayName: "Alice",
 		},
 	}
@@ -187,7 +191,7 @@ func TestRefreshRotatesAndReturnsPair(t *testing.T) {
 	if !sessionStore.rotation.SessionExpiresAt.Equal(fixedTime.Add(auth.SessionTTL)) {
 		t.Errorf("session expiry = %v", sessionStore.rotation.SessionExpiresAt)
 	}
-	if pair.SessionID != "01ARZ3NDEKTSV4RRFFQ69G5FA2" || pair.Profile.Identifier != "alice" {
+	if pair.SessionID != "01ARZ3NDEKTSV4RRFFQ69G5FA2" || pair.Profile.Username != "alice" {
 		t.Errorf("pair = %+v", pair)
 	}
 	if tokenCodec.issued.SessionID != pair.SessionID || tokenCodec.issued.AccountID != pair.Profile.ID {

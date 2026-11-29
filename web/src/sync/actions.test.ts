@@ -3,21 +3,8 @@ import { ReadySchema, ServerEventSchema, MessageDeletedSchema } from "@api/molot
 import { describe, expect, it } from "vitest";
 
 import { createApp } from "../app/createApp";
-import type { ApiPort, ServerFrame, SocketHandlers, SocketPort } from "./ports";
-
-class FakeApi implements ApiPort {
-  calls = 0;
-
-  constructor(private readonly result: { id: string; displayName: string } | Error) {}
-
-  async getMe() {
-    this.calls += 1;
-    if (this.result instanceof Error) {
-      throw this.result;
-    }
-    return this.result;
-  }
-}
+import type { ServerFrame, SocketHandlers, SocketPort } from "./ports";
+import { authApi, ready, sharedSession, testProfile } from "./test/authFixtures";
 
 class FakeSocket implements SocketPort {
   handlers: SocketHandlers | undefined;
@@ -74,20 +61,20 @@ function deletedEvent(): ServerFrame {
 }
 
 describe("actions", () => {
-  it("reads through the API port and stores the profile", async () => {
-    const api = new FakeApi({ id: "01ARZ3NDEKTSV4RRFFQ69G5FA1", displayName: "Alice" });
-    const app = createApp({ api, socket: new FakeSocket() });
+  it("stores a safe category when the API fails", async () => {
+    let fail = false;
+    const api = authApi({
+      async getMe() {
+        if (fail) {
+          throw new Error("secret from dependency");
+        }
+        return testProfile;
+      },
+    });
+    const app = createApp({ api, socket: new FakeSocket(), session: sharedSession(ready()).tab() });
 
     await app.actions.loadProfile();
-
-    expect(api.calls).toBe(1);
-    expect(app.store.getState().profile).toEqual({ id: "01ARZ3NDEKTSV4RRFFQ69G5FA1", displayName: "Alice" });
-  });
-
-  it("stores a safe category when the API fails", async () => {
-    const api = new FakeApi(new Error("secret from dependency"));
-    const app = createApp({ api, socket: new FakeSocket() });
-
+    fail = true;
     await app.actions.loadProfile();
 
     expect(app.store.getState().error).toBe("profile_request_failed");
@@ -96,7 +83,7 @@ describe("actions", () => {
 
   it("follows the socket lifecycle and applies frames", () => {
     const socket = new FakeSocket();
-    const app = createApp({ api: new FakeApi(new Error("unused")), socket });
+    const app = createApp({ api: authApi(), socket });
 
     app.actions.startRealtime();
     expect(app.store.getState().connection).toBe("connecting");
@@ -119,7 +106,7 @@ describe("actions", () => {
 
   it("drops the subscription on dispose and ignores later frames", () => {
     const socket = new FakeSocket();
-    const app = createApp({ api: new FakeApi(new Error("unused")), socket });
+    const app = createApp({ api: authApi(), socket });
 
     app.actions.startRealtime();
     socket.frame(deletedEvent());
@@ -143,7 +130,7 @@ describe("actions", () => {
 
   it("stores a safe category for socket failures", () => {
     const socket = new FakeSocket();
-    const app = createApp({ api: new FakeApi(new Error("unused")), socket });
+    const app = createApp({ api: authApi(), socket });
 
     app.actions.startRealtime();
     socket.fail();
@@ -152,7 +139,7 @@ describe("actions", () => {
   });
 
   it("selects a chat through the action layer", () => {
-    const app = createApp({ api: new FakeApi(new Error("unused")), socket: new FakeSocket() });
+    const app = createApp({ api: authApi(), socket: new FakeSocket() });
 
     app.actions.selectChat("01ARZ3NDEKTSV4RRFFQ69G5FA5");
 

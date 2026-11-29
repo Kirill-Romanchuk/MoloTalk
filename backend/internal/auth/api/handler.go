@@ -44,7 +44,8 @@ func New(service Service, logger *slog.Logger) *Handler {
 // Register создаёт аккаунт с первоначальным сеансом.
 func (h *Handler) Register(ctx context.Context, request *molotalkv1.RegisterRequest) (*molotalkv1.RegisterResponse, error) {
 	pair, err := h.service.Register(ctx, auth.RegisterInput{
-		Identifier:  request.GetIdentifier(),
+		Username:    request.GetIdentifier(),
+		Email:       request.GetEmail(),
 		DisplayName: request.GetDisplayName(),
 		Password:    request.GetPassword(),
 	})
@@ -145,8 +146,9 @@ func user(profile auth.Profile) *molotalkv1.User {
 		Id:          profile.ID,
 		DisplayName: profile.DisplayName,
 	}
-	if profile.Identifier != "" {
-		result.Identifier = proto.String(profile.Identifier)
+	if profile.Username != "" {
+		result.Username = proto.String(profile.Username)
+		result.Identifier = result.Username
 	}
 	if profile.AvatarAttachmentID != nil {
 		result.AvatarAttachmentId = proto.String(*profile.AvatarAttachmentID)
@@ -164,8 +166,10 @@ func mapError(ctx context.Context, logger *slog.Logger, err error) error {
 		return connect.NewError(connect.CodeInvalidArgument, invalid.Error())
 	}
 	switch {
-	case errors.Is(err, auth.ErrIdentifierTaken):
-		return connect.NewError(connect.CodeAlreadyExists, "identifier already exists")
+	case errors.Is(err, auth.ErrUsernameTaken):
+		return connect.NewError(connect.CodeAlreadyExists, "username already exists")
+	case errors.Is(err, auth.ErrEmailTaken):
+		return connect.NewError(connect.CodeAlreadyExists, "email already exists")
 	case errors.Is(err, auth.ErrUnauthenticated), errors.Is(err, auth.ErrProfileNotFound):
 		return connect.NewError(connect.CodeUnauthenticated, "unauthenticated")
 	case errors.Is(err, auth.ErrLoginLimited):

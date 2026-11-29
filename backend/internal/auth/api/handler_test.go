@@ -76,7 +76,7 @@ var (
 	pair     = auth.TokenPair{
 		Profile: auth.Profile{
 			ID:          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
-			Identifier:  "alice@example.com",
+			Username:    "alice",
 			DisplayName: "Alice",
 		},
 		SessionID:        "01ARZ3NDEKTSV4RRFFQ69G5FA2",
@@ -104,14 +104,14 @@ func TestRegisterReturnsTokens(t *testing.T) {
 	t.Parallel()
 
 	service := &fakeService{register: func(input auth.RegisterInput) (auth.TokenPair, error) {
-		if input.Identifier != "alice@example.com" || input.DisplayName != "Alice" || input.Password != "Secret1!" {
+		if input.Username != "alice" || input.Email != "alice@example.com" || input.DisplayName != "Alice" || input.Password != "Secret1!" {
 			t.Errorf("input = %+v", input)
 		}
 		return pair, nil
 	}}
 	server := newServer(t, service)
 
-	response, body := post(t, server, "Register", `{"identifier":"alice@example.com","display_name":"Alice","password":"Secret1!"}`, nil)
+	response, body := post(t, server, "Register", `{"identifier":"alice","email":"alice@example.com","display_name":"Alice","password":"Secret1!"}`, nil)
 	if response.StatusCode != http.StatusOK {
 		t.Fatalf("status = %d, body %s", response.StatusCode, body)
 	}
@@ -123,7 +123,7 @@ func TestRegisterReturnsTokens(t *testing.T) {
 	if tokens.GetSessionId() != pair.SessionID || tokens.GetRefreshToken() != pair.RefreshToken {
 		t.Errorf("tokens = %+v", tokens)
 	}
-	if tokens.GetUser().GetIdentifier() != "alice@example.com" || tokens.GetUser().GetDisplayName() != "Alice" {
+	if tokens.GetUser().GetUsername() != "alice" || tokens.GetUser().GetDisplayName() != "Alice" {
 		t.Errorf("user = %+v", tokens.GetUser())
 	}
 	if tokens.GetAccessExpiresAt().AsTime() != pair.AccessExpiresAt {
@@ -138,9 +138,9 @@ func TestRegisterRejectsProtoInputBeforeService(t *testing.T) {
 	server := newServer(t, service)
 
 	for name, payload := range map[string]string{
-		"uppercase identifier": `{"identifier":"Alice","display_name":"Alice","password":"Secret1!"}`,
-		"short password":       `{"identifier":"alice","display_name":"Alice","password":"Aa1!"}`,
-		"blank display name":   `{"identifier":"alice","display_name":"","password":"Secret1!"}`,
+		"uppercase identifier": `{"identifier":"Alice","email":"alice@example.com","display_name":"Alice","password":"Secret1!"}`,
+		"short password":       `{"identifier":"alice","email":"alice@example.com","display_name":"Alice","password":"Aa1!"}`,
+		"blank display name":   `{"identifier":"alice","email":"alice@example.com","display_name":"","password":"Secret1!"}`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			response, body := post(t, server, "Register", payload, nil)
@@ -164,7 +164,8 @@ func TestRegisterMapsDomainErrors(t *testing.T) {
 		status int
 		code   string
 	}{
-		{name: "conflict", err: auth.ErrIdentifierTaken, status: http.StatusConflict, code: "already_exists"},
+		{name: "username conflict", err: auth.ErrUsernameTaken, status: http.StatusConflict, code: "already_exists"},
+		{name: "email conflict", err: auth.ErrEmailTaken, status: http.StatusConflict, code: "already_exists"},
 		{name: "policy", err: &auth.PasswordPolicyError{Violations: []string{"F_Pwd_3: missing class"}}, status: http.StatusBadRequest, code: "invalid_argument"},
 	}
 	for _, testCase := range cases {
@@ -173,13 +174,13 @@ func TestRegisterMapsDomainErrors(t *testing.T) {
 				return auth.TokenPair{}, testCase.err
 			}}
 			server := newServer(t, service)
-			response, body := post(t, server, "Register", `{"identifier":"alice","display_name":"Alice","password":"Secret1!"}`, nil)
+			response, body := post(t, server, "Register", `{"identifier":"alice","email":"alice@example.com","display_name":"Alice","password":"Secret1!"}`, nil)
 			if response.StatusCode != testCase.status {
 				t.Fatalf("status = %d, body %s", response.StatusCode, body)
 			}
 			assertConnectCode(t, body, testCase.code)
-			if strings.Contains(string(body), "Secret1!") {
-				t.Fatalf("response leaks the password: %s", body)
+			if strings.Contains(string(body), "Secret1!") || strings.Contains(string(body), "alice@example.com") {
+				t.Fatalf("response leaks registration data: %s", body)
 			}
 		})
 	}
@@ -245,7 +246,7 @@ func TestGetMeRequiresBearerAndReturnsProfile(t *testing.T) {
 	if err := protojson.Unmarshal(body, &decoded); err != nil {
 		t.Fatalf("decode response: %v", err)
 	}
-	if decoded.GetUser().GetIdentifier() != "alice@example.com" {
+	if decoded.GetUser().GetUsername() != "alice" {
 		t.Errorf("user = %+v", decoded.GetUser())
 	}
 

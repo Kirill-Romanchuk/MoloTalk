@@ -3,6 +3,8 @@ package api
 import (
 	"context"
 
+	"google.golang.org/protobuf/proto"
+
 	molotalkv1 "github.com/MoloTeam/MoloTalk/backend/gen/molotalk/v1"
 )
 
@@ -20,6 +22,7 @@ func (h *Handler) SearchUsers(ctx context.Context, request *molotalkv1.SearchUse
 	for i, result := range results {
 		users[i] = &molotalkv1.User{
 			Id:                 result.ID,
+			Username:           proto.String(result.Username),
 			DisplayName:        result.DisplayName,
 			AvatarAttachmentId: result.AvatarAttachmentID,
 		}

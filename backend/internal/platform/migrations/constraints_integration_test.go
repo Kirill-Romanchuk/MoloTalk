@@ -30,8 +30,11 @@ func TestUniqueConstraintsRejectDuplicates(t *testing.T) {
 
 	mustExec(t, db, insertMessage, "01ARZ3NDEKTSV4RRFFQ69G5FB1", "01ARZ3NDEKTSV4RRFFQ69G5FA4", "01ARZ3NDEKTSV4RRFFQ69G5FA1", "01ARZ3NDEKTSV4RRFFQ69G5FB2", "hello", 1)
 
-	_, err := db.ExecContext(ctx, `INSERT INTO users (id, identifier, display_name, created_at)
-		VALUES ('01ARZ3NDEKTSV4RRFFQ69G5FB3', 'alice@example.com', 'Alice 2', '2026-10-19T09:00:00Z')`)
+	_, err := db.ExecContext(ctx, `INSERT INTO users (id, username, email, display_name, created_at)
+		VALUES ('01ARZ3NDEKTSV4RRFFQ69G5FB3', 'alice', 'unused@example.com', 'Alice 2', '2026-10-19T09:00:00Z')`)
+	expectState(t, err, "23505")
+	_, err = db.ExecContext(ctx, `INSERT INTO users (id, username, email, display_name, created_at)
+		VALUES ('01ARZ3NDEKTSV4RRFFQ69G5FB3', 'unused', 'alice@example.com', 'Alice 2', '2026-10-19T09:00:00Z')`)
 	expectState(t, err, "23505")
 
 	_, err = db.ExecContext(ctx, `INSERT INTO channels (id, created_by_id, kind, direct_pair_key, created_at)
@@ -65,8 +68,8 @@ func TestDeferredOwnerRequiresMembership(t *testing.T) {
 		}
 		defer tx.Rollback()
 
-		if _, err := tx.ExecContext(ctx, `INSERT INTO users (id, identifier, display_name, created_at)
-			VALUES ('01ARZ3NDEKTSV4RRFFQ69G5FC1', 'dave@example.com', 'Dave', '2026-10-19T09:00:00Z')`); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO users (id, username, email, display_name, created_at)
+			VALUES ('01ARZ3NDEKTSV4RRFFQ69G5FC1', 'dave', 'dave@example.com', 'Dave', '2026-10-19T09:00:00Z')`); err != nil {
 			t.Fatalf("insert user: %v", err)
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO channels (id, created_by_id, client_request_id, create_request_hash, kind, name, owner_id, created_at)
@@ -89,8 +92,8 @@ func TestDeferredOwnerRequiresMembership(t *testing.T) {
 		}
 		defer tx.Rollback()
 
-		if _, err := tx.ExecContext(ctx, `INSERT INTO users (id, identifier, display_name, created_at)
-			VALUES ('01ARZ3NDEKTSV4RRFFQ69G5FD1', 'erin@example.com', 'Erin', '2026-10-19T09:00:00Z')`); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO users (id, username, email, display_name, created_at)
+			VALUES ('01ARZ3NDEKTSV4RRFFQ69G5FD1', 'erin', 'erin@example.com', 'Erin', '2026-10-19T09:00:00Z')`); err != nil {
 			t.Fatalf("insert user: %v", err)
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO channels (id, created_by_id, client_request_id, create_request_hash, kind, name, owner_id, created_at)
@@ -149,13 +152,18 @@ func TestApprovedChecks(t *testing.T) {
 	}{
 		{
 			name: "C01 ulid",
-			query: `INSERT INTO users (id, identifier, display_name, created_at)
-				VALUES ('01ARZ3NDEKTSV4RRFFQ69G5F!', 'x@example.com', 'X', '2026-10-19T09:00:00Z')`,
+			query: `INSERT INTO users (id, username, email, display_name, created_at)
+				VALUES ('01ARZ3NDEKTSV4RRFFQ69G5F!', 'example', 'x@example.com', 'X', '2026-10-19T09:00:00Z')`,
 		},
 		{
-			name: "C02 identifier",
-			query: `INSERT INTO users (id, identifier, display_name, created_at)
-				VALUES ('01ARZ3NDEKTSV4RRFFQ69G5FG1', 'UPPER@example.com', 'Upper', '2026-10-19T09:00:00Z')`,
+			name: "C02 username",
+			query: `INSERT INTO users (id, username, email, display_name, created_at)
+				VALUES ('01ARZ3NDEKTSV4RRFFQ69G5FG1', 'UPPER', 'upper@example.com', 'Upper', '2026-10-19T09:00:00Z')`,
+		},
+		{
+			name: "private email format",
+			query: `INSERT INTO users (id, username, email, display_name, created_at)
+				VALUES ('01ARZ3NDEKTSV4RRFFQ69G5FG1', 'invalid', 'no-address', 'Invalid', now())`,
 		},
 		{
 			name: "C04 session expiry",
