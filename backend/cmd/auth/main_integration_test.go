@@ -39,18 +39,7 @@ func TestAuthProcessHandlesSIGTERM(t *testing.T) {
 	if err := migrations.Run(t.Context(), dsn); err != nil {
 		t.Fatalf("apply migrations: %v", err)
 	}
-	_, key, err := ed25519.GenerateKey(rand.Reader)
-	if err != nil {
-		t.Fatalf("generate test signing key: %v", err)
-	}
-	der, err := x509.MarshalPKCS8PrivateKey(key)
-	if err != nil {
-		t.Fatalf("encode test signing key: %v", err)
-	}
-	keyFile := filepath.Join(t.TempDir(), "auth-key.pem")
-	if err := os.WriteFile(keyFile, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0600); err != nil {
-		t.Fatalf("write test signing key: %v", err)
-	}
+	keyFile := testSigningKeyFile(t)
 
 	listener, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
@@ -120,4 +109,21 @@ waitForReady:
 	case <-ctx.Done():
 		t.Fatal("Auth did not exit after SIGTERM")
 	}
+}
+
+func testSigningKeyFile(t *testing.T) string {
+	t.Helper()
+	_, key, err := ed25519.GenerateKey(rand.Reader)
+	if err != nil {
+		t.Fatalf("generate test signing key: %v", err)
+	}
+	der, err := x509.MarshalPKCS8PrivateKey(key)
+	if err != nil {
+		t.Fatalf("encode test signing key: %v", err)
+	}
+	keyFile := filepath.Join(t.TempDir(), "auth-key.pem")
+	if err := os.WriteFile(keyFile, pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: der}), 0600); err != nil {
+		t.Fatalf("write test signing key: %v", err)
+	}
+	return keyFile
 }

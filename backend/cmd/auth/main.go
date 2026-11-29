@@ -9,7 +9,9 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
+	internalconnect "github.com/MoloTeam/MoloTalk/backend/gen/molotalk/internalrpc/v1/molotalkinternalv1connect"
 	molotalkv1connect "github.com/MoloTeam/MoloTalk/backend/gen/molotalk/v1/molotalkv1connect"
 	"github.com/MoloTeam/MoloTalk/backend/internal/auth"
 	"github.com/MoloTeam/MoloTalk/backend/internal/auth/access"
@@ -22,6 +24,8 @@ import (
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/config"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/httpserver"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/idgen"
+	"github.com/MoloTeam/MoloTalk/backend/internal/platform/internalrpc"
+	"github.com/MoloTeam/MoloTalk/backend/internal/platform/logging"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/rpc"
 )
 
@@ -45,6 +49,10 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 	if err != nil {
 		return bootstrap.Application{}, err
 	}
+	internalSettings, err := internalrpc.Load(os.Getenv)
+	if err != nil {
+		return bootstrap.Application{}, err
+	}
 	signingKey, err := access.LoadSigningKey(settings.SigningKeyFile)
 	if err != nil {
 		return bootstrap.Application{}, err
@@ -60,6 +68,8 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 	module := auth.New(auth.Deps{
 		Accounts:      store,
 		Sessions:      store,
+		SessionReader: store,
+		LoginAttempts: store,
 		Hasher:        password.New(password.DefaultParams),
 		Tokens:        access.NewCodec(signingKey, clk),
 		RefreshTokens: refresh.New(),
@@ -67,7 +77,7 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 		IDs:           idgen.NewSystem(clk),
 	})
 
-	return bootstrap.Application{
+	app := bootstrap.Application{
 		Readiness: []httpserver.ReadinessCheck{store},
 		Register: func(routes *httpserver.Routes) error {
 			server := rpc.NewServer()
@@ -79,5 +89,35 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 			store.Close()
 			return nil
 		},
-	}, nil
+	}
+	if internalSettings.Enabled {
+		server, err := internalrpc.NewServer(internalrpc.Policy{
+			internalconnect.AuthInternalServiceIntrospectSessionProcedure: {internalrpc.ServiceGateway: {}},
+		}, internalrpc.WithLogger(logging.New(os.Stdout, config.Auth.Name)))
+		if err != nil {
+			return app, err
+		}
+		internalconnect.RegisterAuthInternalServiceHandler(server.Connect(), api.NewInternal(module, logger))
+		app.Internal = &bootstrap.Internal{Settings: internalSettings, Server: server}
+	}
+	go pruneLoginAttempts(ctx, store, clk, logger)
+	return app, nil
+}
+
+func pruneLoginAttempts(ctx context.Context, store *authpostgres.Store, clk clock.Clock, logger *slog.Logger) {
+	ticker := time.NewTicker(auth.LoginAttemptWindow)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			cleanup, cancel := context.WithTimeout(ctx, 5*time.Second)
+			err := store.PruneLoginAttempts(cleanup, clk.Now())
+			cancel()
+			if err != nil && ctx.Err() == nil {
+				logger.WarnContext(ctx, "login window cleanup failed", "reason", "postgres_error")
+			}
+		}
+	}
 }

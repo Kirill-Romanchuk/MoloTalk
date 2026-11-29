@@ -23,10 +23,15 @@ import (
 type fakeService struct {
 	registerCalls int
 	register      func(auth.RegisterInput) (auth.TokenPair, error)
+	login         func(auth.LoginInput) (auth.TokenPair, error)
 	refresh       func(string) (auth.TokenPair, error)
 	authenticate  func(string) (auth.Claims, error)
 	getMe         func(auth.Claims) (auth.Profile, error)
 	logout        func(auth.Claims, bool) error
+}
+
+func (f *fakeService) Login(_ context.Context, input auth.LoginInput) (auth.TokenPair, error) {
+	return f.login(input)
 }
 
 func (f *fakeService) Register(_ context.Context, input auth.RegisterInput) (auth.TokenPair, error) {

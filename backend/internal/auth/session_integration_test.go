@@ -70,6 +70,8 @@ func newFixture(t *testing.T) *fixture {
 	module := auth.New(auth.Deps{
 		Accounts:      store,
 		Sessions:      store,
+		SessionReader: store,
+		LoginAttempts: store,
 		Hasher:        password.New(testHasherParams),
 		Tokens:        codec,
 		RefreshTokens: refresh.New(),

@@ -174,6 +174,57 @@ func (internalAuthFixture) IntrospectSession(context.Context, *internalv1.Intros
 	return &internalv1.IntrospectSessionResponse{Active: true}, nil
 }
 
+func TestConfiguredInternalListenerFailureCleansUpBeforeBind(t *testing.T) {
+	t.Parallel()
+
+	for _, conflict := range []bool{false, true} {
+		name := "invalid TLS"
+		want := "client CA are required"
+		if conflict {
+			name = "two sources"
+			want = "supplied by Options and Application"
+		}
+		t.Run(name, func(t *testing.T) {
+			configured, _ := newInternalConfig(t)
+			calledShutdown := false
+			options := bootstrap.Options{
+				Service: config.Auth,
+				Getenv:  func(string) string { return "" },
+				Configure: func(context.Context) (bootstrap.Application, error) {
+					return bootstrap.Application{
+						Internal: configured,
+						Shutdown: func(context.Context) error {
+							calledShutdown = true
+							return nil
+						},
+					}, nil
+				},
+				Listen: func(string, string) (net.Listener, error) {
+					t.Error("listener bound despite invalid internal configuration")
+					return nil, errors.New("unexpected bind")
+				},
+			}
+			if conflict {
+				options.Internal, _ = newInternalConfig(t)
+			} else {
+				configured.Settings.ClientCAFile = ""
+			}
+			err := bootstrap.Run(t.Context(), options)
+			if err == nil {
+				t.Fatal("bootstrap accepted invalid internal configuration")
+			}
+			var wrapped interface{ Unwrap() error }
+			var cause error
+			if errors.As(err, &wrapped) {
+				cause = wrapped.Unwrap()
+			}
+			if cause == nil || !strings.Contains(cause.Error(), want) || !calledShutdown {
+				t.Fatalf("error = %v, cause = %v, cleanup = %v, want %q after cleanup", err, cause, calledShutdown, want)
+			}
+		})
+	}
+}
+
 func newInternalServer(t *testing.T, policy internalrpc.Policy) *internalrpc.Server {
 	t.Helper()
 	server, err := internalrpc.NewServer(policy)

@@ -50,6 +50,15 @@ type Registration struct {
 	SessionExpiresAt time.Time
 }
 
+// SessionCreation contains the records needed to open a new session.
+type SessionCreation struct {
+	AccountID        string
+	SessionID        string
+	RefreshTokenHash string
+	CreatedAt        time.Time
+	ExpiresAt        time.Time
+}
+
 // Rotation — параметры атомарной ротации refresh token.
 type Rotation struct {
 	TokenHash        string
@@ -98,8 +107,14 @@ type AccountRepository interface {
 
 // SessionRepository меняет сеансы и refresh token в транзакции.
 type SessionRepository interface {
+	CreateSession(ctx context.Context, session SessionCreation) error
 	RotateRefresh(ctx context.Context, rotation Rotation, issue IssueAccess) (RotationResult, error)
 	RevokeSessions(ctx context.Context, request RevokeRequest) error
+}
+
+// SessionReader checks the current state of a session for its expected owner.
+type SessionReader interface {
+	IsSessionActive(ctx context.Context, claims Claims, now time.Time) (bool, error)
 }
 
 // PasswordHasher хеширует и проверяет пароли.
@@ -123,6 +138,8 @@ type RefreshTokens interface {
 type Deps struct {
 	Accounts      AccountRepository
 	Sessions      SessionRepository
+	SessionReader SessionReader
+	LoginAttempts LoginAttemptStore
 	Hasher        PasswordHasher
 	Tokens        TokenCodec
 	RefreshTokens RefreshTokens

@@ -109,6 +109,65 @@ func (tr *transport) post(t *testing.T, method, payload, requestID, bearer strin
 	return response, body
 }
 
+func TestLoginSessionsThroughPublicTransport(t *testing.T) {
+	f := newFixture(t)
+	transport := newTransport(t, f)
+	for _, identifier := range []string{"alice", "bob@example.com"} {
+		t.Run(identifier, func(t *testing.T) {
+			original := f.register(t, identifier)
+			response, body := transport.post(t, "Login", `{"identifier":"`+identifier+`","password":"`+testPassword+`"}`, "req-login", "")
+			if response.StatusCode != http.StatusOK {
+				t.Fatalf("Login status = %d", response.StatusCode)
+			}
+			var login molotalkv1.LoginResponse
+			if err := protojson.Unmarshal(body, &login); err != nil {
+				t.Fatalf("decode Login: %v", err)
+			}
+			tokens := login.GetTokens()
+			if tokens.GetSessionId() == "" || tokens.GetSessionId() == original.SessionID ||
+				tokens.GetUser().GetId() != original.Profile.ID || tokens.GetAccessToken() == "" || tokens.GetRefreshToken() == "" {
+				t.Fatal("Login did not return an independent session for the account")
+			}
+
+			response, body = transport.post(t, "GetMe", `{}`, "req-login-getme", tokens.GetAccessToken())
+			var profile molotalkv1.GetMeResponse
+			if err := protojson.Unmarshal(body, &profile); response.StatusCode != http.StatusOK ||
+				err != nil || profile.GetUser().GetId() != original.Profile.ID {
+				t.Fatalf("GetMe rejected the Login session: HTTP %d, decode error %v", response.StatusCode, err)
+			}
+
+			refreshRequest := `{"refresh_token":"` + tokens.GetRefreshToken() + `"}`
+			response, body = transport.post(t, "RefreshToken", refreshRequest, "req-login-refresh", "")
+			var refreshed molotalkv1.RefreshTokenResponse
+			if err := protojson.Unmarshal(body, &refreshed); response.StatusCode != http.StatusOK ||
+				err != nil || refreshed.GetTokens().GetSessionId() != tokens.GetSessionId() ||
+				refreshed.GetTokens().GetRefreshToken() == "" || refreshed.GetTokens().GetRefreshToken() == tokens.GetRefreshToken() {
+				t.Fatalf("RefreshToken did not rotate the Login session: HTTP %d, decode error %v", response.StatusCode, err)
+			}
+			if got := f.count(t, `SELECT count(*) FROM refresh_tokens WHERE token_hash = $1 AND consumed_at IS NOT NULL`,
+				auth.HashRefreshToken(tokens.GetRefreshToken())); got != 1 {
+				t.Fatal("rotation did not consume the first refresh token")
+			}
+
+			response, _ = transport.post(t, "Logout", `{}`, "req-login-logout", refreshed.GetTokens().GetAccessToken())
+			if response.StatusCode != http.StatusOK {
+				t.Fatalf("Logout status = %d", response.StatusCode)
+			}
+			if got := f.count(t, `SELECT count(*) FROM sessions WHERE id = $1 AND revoked_at IS NOT NULL`, tokens.GetSessionId()); got != 1 {
+				t.Fatal("Logout did not revoke the Login session")
+			}
+			response, _ = transport.post(t, "RefreshToken", refreshRequest, "req-login-replayed", "")
+			if response.StatusCode != http.StatusUnauthorized {
+				t.Fatalf("expired refresh status = %d", response.StatusCode)
+			}
+			active, err := f.module.IntrospectSession(t.Context(), auth.Claims{AccountID: original.Profile.ID, SessionID: original.SessionID})
+			if !active || err != nil {
+				t.Fatalf("Logout changed the original session: active = %v, error = %v", active, err)
+			}
+		})
+	}
+}
+
 func TestSessionLifecycleThroughPublicTransport(t *testing.T) {
 	f := newFixture(t)
 	transport := newTransport(t, f)

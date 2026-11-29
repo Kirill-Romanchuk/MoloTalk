@@ -32,6 +32,8 @@ type Hosted interface {
 type Application struct {
 	Register  func(*httpserver.Routes) error
 	Readiness []httpserver.ReadinessCheck
+	// Internal can be built using resources opened by Configure.
+	Internal *Internal
 
 	// Shutdown освобождает ресурсы, включая захваченные транспортом соединения.
 	// Он вызывается после отмены контекста Configure и соблюдает свой бюджет.
@@ -93,6 +95,15 @@ func Run(ctx context.Context, options Options) (runErr error) {
 	}
 	if runtimeCtx.Err() != nil {
 		return nil
+	}
+	if app.Internal != nil {
+		if options.Internal != nil {
+			return &lifecycleError{"configure internal RPC", errors.New("internal RPC supplied by Options and Application")}
+		}
+		internalServer, err = app.Internal.Server.NewHTTPServer(app.Internal.Settings)
+		if err != nil {
+			return &lifecycleError{"configure internal RPC", err}
+		}
 	}
 
 	listen := options.Listen

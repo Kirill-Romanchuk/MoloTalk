@@ -27,10 +27,16 @@ func (f *accounts) Profile(context.Context, string) (auth.Profile, error) {
 }
 
 type sessions struct {
+	created  []auth.SessionCreation
 	rotation auth.Rotation
 	result   auth.RotationResult
 	revoked  auth.RevokeRequest
 	err      error
+}
+
+func (f *sessions) CreateSession(_ context.Context, session auth.SessionCreation) error {
+	f.created = append(f.created, session)
+	return f.err
 }
 
 func (f *sessions) RotateRefresh(ctx context.Context, rotation auth.Rotation, issue auth.IssueAccess) (auth.RotationResult, error) {

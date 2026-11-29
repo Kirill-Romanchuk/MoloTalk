@@ -76,19 +76,58 @@ func (s *Store) CreateWithSession(ctx context.Context, registration auth.Registr
 	); err != nil {
 		return databaseError(ctx, err)
 	}
-	if _, err := tx.Exec(ctx,
-		`INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES ($1, $2, $3, $4)`,
-		registration.SessionID, registration.AccountID, registration.CreatedAt, registration.SessionExpiresAt,
-	); err != nil {
-		return databaseError(ctx, err)
-	}
-	if _, err := tx.Exec(ctx,
-		`INSERT INTO refresh_tokens (token_hash, session_id, expires_at) VALUES ($1, $2, $3)`,
-		registration.RefreshTokenHash, registration.SessionID, registration.SessionExpiresAt,
-	); err != nil {
+	if err := insertSession(ctx, tx, auth.SessionCreation{
+		AccountID:        registration.AccountID,
+		SessionID:        registration.SessionID,
+		RefreshTokenHash: registration.RefreshTokenHash,
+		CreatedAt:        registration.CreatedAt,
+		ExpiresAt:        registration.SessionExpiresAt,
+	}); err != nil {
 		return databaseError(ctx, err)
 	}
 	return databaseError(ctx, tx.Commit(ctx))
+}
+
+// CreateSession stores the session and its initial refresh hash atomically.
+func (s *Store) CreateSession(ctx context.Context, session auth.SessionCreation) error {
+	tx, err := s.pool.Begin(ctx)
+	if err != nil {
+		return databaseError(ctx, err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+
+	if err := lockAccount(ctx, tx, session.AccountID); err != nil {
+		return databaseError(ctx, err)
+	}
+	if err := insertSession(ctx, tx, session); err != nil {
+		return databaseError(ctx, err)
+	}
+	return databaseError(ctx, tx.Commit(ctx))
+}
+
+func insertSession(ctx context.Context, tx pgx.Tx, session auth.SessionCreation) error {
+	if _, err := tx.Exec(ctx,
+		`INSERT INTO sessions (id, user_id, created_at, expires_at) VALUES ($1, $2, $3, $4)`,
+		session.SessionID, session.AccountID, session.CreatedAt, session.ExpiresAt,
+	); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx,
+		`INSERT INTO refresh_tokens (token_hash, session_id, expires_at) VALUES ($1, $2, $3)`,
+		session.RefreshTokenHash, session.SessionID, session.ExpiresAt,
+	)
+	return err
+}
+
+// IsSessionActive tests the owner, expiry and revocation in one query.
+func (s *Store) IsSessionActive(ctx context.Context, claims auth.Claims, now time.Time) (bool, error) {
+	var active bool
+	err := s.pool.QueryRow(ctx, `
+		SELECT EXISTS (
+			SELECT 1 FROM sessions
+			WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > $3
+		)`, claims.SessionID, claims.AccountID, now).Scan(&active)
+	return active, databaseError(ctx, err)
 }
 
 // Profile читает собственный профиль по идентификатору аккаунта.

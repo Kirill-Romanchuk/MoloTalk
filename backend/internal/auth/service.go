@@ -47,50 +47,60 @@ func (m *Module) Register(ctx context.Context, input RegisterInput) (TokenPair, 
 	if err != nil {
 		return TokenPair{}, err
 	}
-	sessionID, err := m.deps.IDs.NewID()
-	if err != nil {
-		return TokenPair{}, err
-	}
-
-	refreshToken, refreshHash, err := m.deps.RefreshTokens.New()
-	if err != nil {
-		return TokenPair{}, err
-	}
-
-	now := m.deps.Clock.Now().UTC().Truncate(time.Second)
-	expiresAt := now.Add(SessionTTL)
-	access, err := m.deps.Tokens.Issue(ctx, Claims{
-		AccountID: accountID.String(),
-		SessionID: sessionID.String(),
+	session, pair, err := m.prepareSession(ctx, Profile{
+		ID: accountID.String(), Identifier: identifier, DisplayName: input.DisplayName,
 	})
 	if err != nil {
 		return TokenPair{}, err
 	}
-
-	registration := Registration{
-		AccountID:        accountID.String(),
+	if err := m.deps.Accounts.CreateWithSession(ctx, Registration{
+		AccountID:        session.AccountID,
 		Identifier:       identifier,
 		DisplayName:      input.DisplayName,
 		PasswordHash:     passwordHash,
-		SessionID:        sessionID.String(),
-		RefreshTokenHash: refreshHash,
-		CreatedAt:        now,
-		SessionExpiresAt: expiresAt,
-	}
-	if err := m.deps.Accounts.CreateWithSession(ctx, registration); err != nil {
+		SessionID:        session.SessionID,
+		RefreshTokenHash: session.RefreshTokenHash,
+		CreatedAt:        session.CreatedAt,
+		SessionExpiresAt: session.ExpiresAt,
+	}); err != nil {
 		if errors.Is(err, ErrIdentifierTaken) {
 			return TokenPair{}, ErrIdentifierTaken
 		}
 		return TokenPair{}, err
 	}
+	return pair, nil
+}
 
-	return TokenPair{
-		Profile: Profile{
-			ID:          registration.AccountID,
-			Identifier:  registration.Identifier,
-			DisplayName: registration.DisplayName,
-		},
-		SessionID:        registration.SessionID,
+func (m *Module) prepareSession(ctx context.Context, profile Profile) (SessionCreation, TokenPair, error) {
+	sessionID, err := m.deps.IDs.NewID()
+	if err != nil {
+		return SessionCreation{}, TokenPair{}, err
+	}
+
+	refreshToken, refreshHash, err := m.deps.RefreshTokens.New()
+	if err != nil {
+		return SessionCreation{}, TokenPair{}, err
+	}
+
+	now := m.deps.Clock.Now().UTC().Truncate(time.Second)
+	expiresAt := now.Add(SessionTTL)
+	access, err := m.deps.Tokens.Issue(ctx, Claims{
+		AccountID: profile.ID,
+		SessionID: sessionID.String(),
+	})
+	if err != nil {
+		return SessionCreation{}, TokenPair{}, err
+	}
+
+	return SessionCreation{
+		AccountID:        profile.ID,
+		SessionID:        sessionID.String(),
+		RefreshTokenHash: refreshHash,
+		CreatedAt:        now,
+		ExpiresAt:        expiresAt,
+	}, TokenPair{
+		Profile:          profile,
+		SessionID:        sessionID.String(),
 		AccessToken:      access.Value,
 		RefreshToken:     refreshToken,
 		AccessExpiresAt:  access.ExpiresAt,

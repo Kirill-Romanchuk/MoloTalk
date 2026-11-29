@@ -1,4 +1,4 @@
-// Package api подключает прикладной модуль Auth к публичному Connect RPC.
+// Package api подключает прикладной модуль Auth к Connect RPC.
 package api
 
 import (
@@ -21,6 +21,7 @@ import (
 // Service — прикладные операции Auth, которые обслуживает транспорт.
 type Service interface {
 	Register(ctx context.Context, input auth.RegisterInput) (auth.TokenPair, error)
+	Login(ctx context.Context, input auth.LoginInput) (auth.TokenPair, error)
 	Refresh(ctx context.Context, refreshToken string) (auth.TokenPair, error)
 	GetMe(ctx context.Context, claims auth.Claims) (auth.Profile, error)
 	Logout(ctx context.Context, claims auth.Claims, allSessions bool) error
@@ -47,16 +48,25 @@ func (h *Handler) Register(ctx context.Context, request *molotalkv1.RegisterRequ
 		Password:    request.GetPassword(),
 	})
 	if err != nil {
-		return nil, h.mapError(ctx, err)
+		return nil, mapError(ctx, h.logger, err)
 	}
 	return &molotalkv1.RegisterResponse{Tokens: sessionTokens(pair)}, nil
+}
+
+// Login opens a separate session for an existing account.
+func (h *Handler) Login(ctx context.Context, request *molotalkv1.LoginRequest) (*molotalkv1.LoginResponse, error) {
+	pair, err := h.service.Login(ctx, auth.LoginInput{Identifier: request.GetIdentifier(), Password: request.GetPassword()})
+	if err != nil {
+		return nil, mapError(ctx, h.logger, err)
+	}
+	return &molotalkv1.LoginResponse{Tokens: sessionTokens(pair)}, nil
 }
 
 // RefreshToken ротирует refresh token и продлевает сеанс.
 func (h *Handler) RefreshToken(ctx context.Context, request *molotalkv1.RefreshTokenRequest) (*molotalkv1.RefreshTokenResponse, error) {
 	pair, err := h.service.Refresh(ctx, request.GetRefreshToken())
 	if err != nil {
-		return nil, h.mapError(ctx, err)
+		return nil, mapError(ctx, h.logger, err)
 	}
 	return &molotalkv1.RefreshTokenResponse{Tokens: sessionTokens(pair)}, nil
 }
@@ -69,7 +79,7 @@ func (h *Handler) GetMe(ctx context.Context, _ *emptypb.Empty) (*molotalkv1.GetM
 	}
 	profile, err := h.service.GetMe(ctx, claims)
 	if err != nil {
-		return nil, h.mapError(ctx, err)
+		return nil, mapError(ctx, h.logger, err)
 	}
 	return &molotalkv1.GetMeResponse{User: user(profile)}, nil
 }
@@ -81,7 +91,7 @@ func (h *Handler) Logout(ctx context.Context, request *molotalkv1.LogoutRequest)
 		return nil, err
 	}
 	if err := h.service.Logout(ctx, claims, request.GetAllSessions()); err != nil {
-		return nil, h.mapError(ctx, err)
+		return nil, mapError(ctx, h.logger, err)
 	}
 	return &emptypb.Empty{}, nil
 }
@@ -93,7 +103,7 @@ func (h *Handler) authenticate(ctx context.Context) (auth.Claims, error) {
 	}
 	claims, err := h.service.Authenticate(ctx, token)
 	if err != nil {
-		return auth.Claims{}, h.mapError(ctx, err)
+		return auth.Claims{}, mapError(ctx, h.logger, err)
 	}
 	return claims, nil
 }
@@ -143,7 +153,7 @@ func user(profile auth.Profile) *molotalkv1.User {
 	return result
 }
 
-func (h *Handler) mapError(ctx context.Context, err error) error {
+func mapError(ctx context.Context, logger *slog.Logger, err error) error {
 	var policy *auth.PasswordPolicyError
 	if errors.As(err, &policy) {
 		return connect.NewError(connect.CodeInvalidArgument, policy.Error())
@@ -157,19 +167,21 @@ func (h *Handler) mapError(ctx context.Context, err error) error {
 		return connect.NewError(connect.CodeAlreadyExists, "identifier already exists")
 	case errors.Is(err, auth.ErrUnauthenticated), errors.Is(err, auth.ErrProfileNotFound):
 		return connect.NewError(connect.CodeUnauthenticated, "unauthenticated")
+	case errors.Is(err, auth.ErrLoginLimited):
+		return connect.NewError(connect.CodeResourceExhausted, "login attempt limit reached")
 	case errors.Is(err, auth.ErrStorageUnavailable):
-		h.logFailure(ctx, "postgres_unavailable")
+		logFailure(ctx, logger, "postgres_unavailable")
 		return connect.NewError(connect.CodeUnavailable, "service temporarily unavailable")
 	default:
-		h.logFailure(ctx, "internal_error")
+		logFailure(ctx, logger, "internal_error")
 		return err
 	}
 }
 
-func (h *Handler) logFailure(ctx context.Context, reason string) {
-	if h.logger == nil {
+func logFailure(ctx context.Context, logger *slog.Logger, reason string) {
+	if logger == nil {
 		return
 	}
 	id, _ := requestid.FromContext(ctx)
-	h.logger.WarnContext(ctx, "auth operation failed", "request_id", id, "reason", reason)
+	logger.WarnContext(ctx, "auth operation failed", "request_id", id, "reason", reason)
 }
