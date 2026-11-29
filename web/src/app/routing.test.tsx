@@ -1,3 +1,4 @@
+import { Code, ConnectError } from "@connectrpc/connect";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -5,10 +6,18 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppRoutes } from "./App";
 import { AppProvider } from "./AppProvider";
 import { createApp, type CreateAppOptions } from "./createApp";
+import type { DialogApi } from "../sync/ports";
 import { AuthError } from "../sync/authError";
 import { authApi, deferred, ready, sharedSession, testProfile, testTokens } from "../sync/test/authFixtures";
 
 const chatId = "01ARZ3NDEKTSV4RRFFQ69G5FA4";
+
+const dialogApi: DialogApi = {
+  listChats: async () => ({ chats: [] }),
+  getChat: async (id) => ({ id, title: "Bob", kind: "direct" }),
+  searchUsers: async () => [],
+  createDirectChat: async () => ({ id: chatId, title: "Bob", kind: "direct" }),
+};
 
 function Location() {
   return <output aria-label="Current path">{useLocation().pathname}</output>;
@@ -19,6 +28,7 @@ function renderAt(path: string, options: CreateAppOptions = {}) {
     api: authApi(),
     socket: { connect: () => () => {} },
     session: sharedSession().tab(),
+    dialogApi,
     ...options,
   });
   render(
@@ -51,10 +61,22 @@ describe("routes", () => {
     expect(screen.getByText("Восстанавливаем сеанс…")).toBeDefined();
     expect(connect).not.toHaveBeenCalled();
     await act(async () => profile.resolve(testProfile));
-    expect(screen.getByRole("region", { name: "История и статусы" }).textContent).toContain(`Диалог: ${chatId}`);
+    expect((await screen.findByRole("region", { name: "История и статусы" })).textContent).toContain(`Диалог: ${chatId}`);
     expect(screen.getByRole("region", { name: "Редактор" }).textContent).toContain(`Диалог: ${chatId}`);
     expect(screen.getByLabelText("Current path").textContent).toBe(`/chats/${chatId}`);
     expect(connect).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps restricted dialog content hidden", async () => {
+    renderAt(`/chats/${chatId}`, {
+      session: sharedSession(ready()).tab(),
+      dialogApi: {
+        ...dialogApi,
+        getChat: async () => { throw new ConnectError("restricted", Code.NotFound); },
+      },
+    });
+    expect(await screen.findByText("Диалог недоступен.")).toBeDefined();
+    expect(screen.queryByRole("region", { name: "История и статусы" })).toBeNull();
   });
 
   it.each(["/", "/chats", "/profile", `/chats/${chatId}`])("protects %s without starting a socket", (path) => {

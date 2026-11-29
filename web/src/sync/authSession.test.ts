@@ -2,13 +2,34 @@ import { describe, expect, it, vi } from "vitest";
 
 import { createApp } from "../app/createApp";
 import { AuthError } from "./authError";
+import { createAuthSession } from "./authSession";
 import { authApi, deferred, ready, sharedSession, testProfile, testTime, testTokens } from "./test/authFixtures";
+import { createStore } from "../state/store";
 
 const rotated = { ...testTokens, accessToken: "access-rotated", refreshToken: "refresh-rotated" };
 const expiredAccess = { ...testTokens, accessExpiresAt: testTime };
 const credentials = { identifier: "alice", password: "App#123" };
 
 describe("browser auth session", () => {
+  it("uses shared refresh for dialog calls after access expiry", async () => {
+    const storage = sharedSession(ready());
+    let time = testTime;
+    const refreshToken = vi.fn(async () => ({ ...rotated, accessExpiresAt: time + 60_000 }));
+    const session = createAuthSession({
+      ...storage.tab(),
+      now: () => time,
+      store: createStore(),
+      api: authApi({ refreshToken }),
+      stopRealtime() {},
+    });
+    await session.actions.loadProfile();
+    time = testTokens.accessExpiresAt;
+
+    const expected = { userId: testProfile.id, accessToken: rotated.accessToken };
+    await expect(Promise.all([session.dialogSession(), session.dialogSession()])).resolves.toEqual([expected, expected]);
+    expect(refreshToken).toHaveBeenCalledExactlyOnceWith(testTokens.refreshToken);
+  });
+
   it("restores a new tab with the current Bearer token and keeps view state per tab", async () => {
     const storage = sharedSession(ready());
     const getMe = vi.fn(async () => testProfile);

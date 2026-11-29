@@ -2,6 +2,7 @@ export interface ChatSummary {
   id: string;
   title: string;
   kind: "direct" | "group";
+  lastMessageId?: string;
 }
 
 export interface Profile {
@@ -14,6 +15,8 @@ export type ConnectionStatus = "closed" | "connecting" | "open" | "ready";
 export type SessionStatus = "restoring" | "anonymous" | "authenticated";
 export type SessionNotice = "session_expired" | "session_unavailable" | "logout_failed" | "logout_unconfirmed";
 
+export type DialogRequestStatus = "idle" | "loading" | "ready" | "error" | "unauthenticated" | "not_found";
+
 export interface AppState {
   connection: ConnectionStatus;
   session: SessionStatus;
@@ -22,6 +25,11 @@ export interface AppState {
   profile: Profile | null;
   chats: ChatSummary[];
   selectedChatId: string | null;
+  dialogVersion: number;
+  dialogList: { status: DialogRequestStatus; cursor?: string };
+  dialogCard: { status: DialogRequestStatus; chat: ChatSummary | null };
+  dialogSearch: { status: DialogRequestStatus; query: string; users: Profile[] };
+  directChatStatus: DialogRequestStatus;
   messages: Record<string, string[]>;
   lastEventType: string | null;
   error: string | null;
@@ -43,6 +51,9 @@ function cloneState(state: AppState): AppState {
     ...state,
     profile: state.profile ? { ...state.profile } : null,
     chats: state.chats.map((chat) => ({ ...chat })),
+    dialogList: { ...state.dialogList },
+    dialogCard: { ...state.dialogCard, chat: state.dialogCard.chat ? { ...state.dialogCard.chat } : null },
+    dialogSearch: { ...state.dialogSearch, users: state.dialogSearch.users.map((user) => ({ ...user })) },
     messages: Object.fromEntries(
       Object.entries(state.messages).map(([chatId, ids]) => [chatId, [...ids]]),
     ),
@@ -57,11 +68,13 @@ export function createInitialState(overrides: Partial<AppState> = {}): AppState 
     sessionNotice: null,
     logoutPending: false,
     profile: null,
-    chats: [
-      { id: "01ARZ3NDEKTSV4RRFFQ69G5FA4", title: "Alice", kind: "direct" },
-      { id: "01ARZ3NDEKTSV4RRFFQ69G5FA5", title: "Team", kind: "group" },
-    ],
+    chats: [],
     selectedChatId: null,
+    dialogVersion: 0,
+    dialogList: { status: "idle" },
+    dialogCard: { status: "idle", chat: null },
+    dialogSearch: { status: "idle", query: "", users: [] },
+    directChatStatus: "idle",
     messages: {},
     lastEventType: null,
     error: null,

@@ -8,7 +8,7 @@ import { Composer } from "../features/composer/Composer";
 import { DialogsScreen } from "../features/dialogs/DialogsScreen";
 import { Timeline } from "../features/timeline/Timeline";
 import type { SessionNotice } from "../state/store";
-import { useAppActions, useAppState } from "./AppProvider";
+import { useAppActions, useAppState, useDialogActions } from "./AppProvider";
 
 const sessionMessages: Record<SessionNotice, string> = {
   session_expired: "Сеанс завершён. Войдите снова.",
@@ -68,19 +68,41 @@ function LoginRoute() {
 function ChatScreen() {
   const { chatId } = useParams<{ chatId: string }>();
   const actions = useAppActions();
+  const dialogActions = useDialogActions();
+  const { dialogCard, dialogVersion } = useAppState();
+  const selected = dialogCard.chat?.id === chatId ? dialogCard.chat : null;
 
-  // Подписка живёт ровно столько, сколько открыт диалог.
   useEffect(() => {
+    if (chatId) void dialogActions.loadDialog(chatId);
+  }, [chatId, dialogActions, dialogVersion]);
+
+  useEffect(() => {
+    if (!selected) return;
     actions.startRealtime();
     return () => actions.stopRealtime();
-  }, [actions]);
+  }, [actions, selected]);
 
   return (
     <div className="chat-screen">
       <DialogsScreen />
-      <section className="chat-content">
-        <Timeline chatId={chatId ?? null} />
-        <Composer chatId={chatId ?? null} />
+      <section className="chat-content" aria-label="Открытый диалог">
+        {selected ? (
+          <>
+            <h2>{selected.title}</h2>
+            {!selected.lastMessageId && <p>В этом диалоге пока нет сообщений.</p>}
+            <Timeline chatId={selected.id} />
+            <Composer chatId={selected.id} />
+          </>
+        ) : dialogCard.status === "not_found" ? (
+          <p role="status">Диалог недоступен.</p>
+        ) : dialogCard.status === "unauthenticated" ? (
+          <p role="status">Войдите, чтобы открыть диалог.</p>
+        ) : dialogCard.status === "error" ? (
+          <>
+            <p role="alert">Не удалось открыть диалог.</p>
+            <button type="button" onClick={() => chatId && void dialogActions.loadDialog(chatId)}>Повторить открытие</button>
+          </>
+        ) : <p role="status">Загрузка диалога…</p>}
       </section>
     </div>
   );

@@ -14,8 +14,11 @@ import (
 
 // Member — участник чата.
 type Member struct {
-	ID          string
-	DisplayName string
+	ID                 string
+	DisplayName        string
+	AvatarAttachmentID *string
+	Role               string
+	JoinedAt           time.Time
 }
 
 // Message — сообщение чата.
@@ -76,6 +79,9 @@ type GroupUnitOfWork interface {
 
 // Deps задаёт зависимости модуля Chat.
 type Deps struct {
+	Dialogs    DialogRepository
+	Access     DialogAccessRepository
+	CursorKey  []byte
 	Chats      ChatRepository
 	Messages   MessageRepository
 	Receipts   ReceiptRepository

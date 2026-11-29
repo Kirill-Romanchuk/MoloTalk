@@ -1,7 +1,7 @@
 import { createInitialState, type SessionNotice, type Store } from "../state/store";
 import { AuthError } from "./authError";
 import type { SessionEnvironment, SessionRecord } from "./browserSession";
-import type { ApiPort, Credentials, Registration, SessionTokens } from "./ports";
+import type { ApiPort, Credentials, DialogSession, Registration, SessionTokens } from "./ports";
 
 export interface SessionActions {
   register(input: Registration): Promise<void>;
@@ -14,6 +14,7 @@ interface SessionDependencies extends SessionEnvironment {
   api: ApiPort;
   store: Store;
   stopRealtime(): void;
+  clearDialogs?(): void;
 }
 
 // Refresh reached the point where the old token cannot be submitted again.
@@ -24,7 +25,7 @@ function isUnauthenticated(error: unknown) {
   return error instanceof AuthError && error.reason === "unauthenticated";
 }
 
-export function createAuthSession({ api, store, storage, lock, now, stopRealtime }: SessionDependencies) {
+export function createAuthSession({ api, store, storage, lock, now, stopRealtime, clearDialogs }: SessionDependencies) {
   let sessionId: string | null = null;
   let unsubscribe: (() => void) | undefined;
   let lifecycle = 0;
@@ -38,6 +39,9 @@ export function createAuthSession({ api, store, storage, lock, now, stopRealtime
       stopRealtime();
     }
     sessionId = nextId;
+    if (clearProtected) {
+      clearDialogs?.();
+    }
     store.update({
       ...(clearProtected ? {
         chats: createInitialState().chats,
@@ -282,6 +286,34 @@ export function createAuthSession({ api, store, storage, lock, now, stopRealtime
 
   return {
     actions,
+    async dialogSession(): Promise<DialogSession | null> {
+      const id = sessionId;
+      const profile = store.getState().profile;
+      const caller = lifecycle;
+      if (!id || !profile) {
+        return null;
+      }
+
+      let tokens: SessionTokens | null = null;
+      try {
+        const record = storage.read();
+        tokens = record?.sessionId === id && accessIsCurrent(record)
+          ? record
+          : await lock.run(() => currentTokens(id));
+      } catch (error) {
+        if (!(error instanceof RefreshUncertain)) {
+          throw error;
+        }
+      }
+      if (caller !== lifecycle || sessionId !== id) {
+        return null;
+      }
+      if (!tokens || storage.read()?.sessionId !== id) {
+        syncSession();
+        return null;
+      }
+      return { userId: profile.id, accessToken: tokens.accessToken };
+    },
     start() {
       if (!unsubscribe) {
         unsubscribe = storage.subscribe(syncSession);

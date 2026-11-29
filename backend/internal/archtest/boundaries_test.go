@@ -27,6 +27,8 @@ var adapterPackages = []string{
 	"auth/password",
 	"auth/postgres",
 	"auth/refresh",
+	"chat/chatrpc",
+	"chat/postgres",
 }
 
 // Инфраструктурные пакеты, которые прикладной и доменный код получает только

@@ -71,9 +71,13 @@ Auth подписывает access JWT ключом Ed25519 (JOSE `EdDSA`). Кл
 ```bash
 mkdir -p deploy/data
 openssl genpkey -algorithm ED25519 -out deploy/data/auth-jwt-signing-key.pem
+openssl pkey -in deploy/data/auth-jwt-signing-key.pem -pubout -out deploy/data/auth-jwt-public-key.pem
+openssl rand -out deploy/data/chat-cursor.key 32
 ```
 
 Каталог `deploy/data/` исключён из git. Compose читает путь из `AUTH_JWT_SIGNING_KEY_PATH` (по умолчанию `./deploy/data/auth-jwt-signing-key.pem`) и передаёт Auth файл `/run/secrets/auth_jwt_signing_key`. Один и тот же ключ сохраняется между перезапусками: с другим ключом ранее выданные access token перестанут проверяться. При отсутствии или повреждении ключа Auth завершает старт с ошибкой, не выводя содержимое ключа.
+
+Chat проверяет подпись токенов открытым ключом из `CHAT_JWT_VERIFY_KEY_PATH` и подписывает курсоры списка отдельным ключом из `CHAT_CURSOR_KEY_PATH`. Если ключ подписи Auth уже создан, выполните две последние команды. Сохраняйте ключ курсоров между перезапусками, чтобы выданные курсоры продолжали работать.
 
 ### Запуск окружения
 

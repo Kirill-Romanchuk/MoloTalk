@@ -131,6 +131,12 @@ services:
       HTTP_HOST: 0.0.0.0
       CHAT_HTTP_PORT: ${CHAT_HTTP_PORT:-8082}
       READINESS_TIMEOUT: ${READINESS_TIMEOUT:-1s}
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      CHAT_JWT_VERIFY_KEY_FILE: /run/secrets/chat_jwt_verify_key
+      CHAT_CURSOR_KEY_FILE: /run/secrets/chat_cursor_key
+    secrets:
+      - chat_jwt_verify_key
+      - chat_cursor_key
     depends_on:
       postgres:
         condition: service_healthy
@@ -274,3 +280,7 @@ volumes:
 secrets:
   auth_jwt_signing_key:
     file: ${AUTH_JWT_SIGNING_KEY_PATH:-./deploy/data/auth-jwt-signing-key.pem}
+  chat_jwt_verify_key:
+    file: ${CHAT_JWT_VERIFY_KEY_PATH:-./deploy/data/auth-jwt-public-key.pem}
+  chat_cursor_key:
+    file: ${CHAT_CURSOR_KEY_PATH:-./deploy/data/chat-cursor.key}

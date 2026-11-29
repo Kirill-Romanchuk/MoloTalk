@@ -30,3 +30,7 @@ export function useAppState(): AppState {
 export function useAppActions(): AppActions {
   return useApp().actions;
 }
+
+export function useDialogActions() {
+  return useApp().dialogActions;
+}
