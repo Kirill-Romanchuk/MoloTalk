@@ -48,10 +48,12 @@
 
 Backend собирается многостадийным [`backend/Dockerfile`](backend/Dockerfile). Локальный Go для сборки не требуется: компиляция выполняется в образе builder.
 
+Состав закреплённых внешних образов, их digest, проверка обновления и откат описаны в [docs/compose-images.md](docs/compose-images.md).
+
 Предпосылки:
 
 - Docker с Compose v2;
-- доступ к реестру образов для `golang:1.27-alpine` и `alpine:3.22`;
+- доступ к реестру образов для закреплённых версий Go, Alpine, Node и Caddy из [docs/compose-images.md](docs/compose-images.md);
 - доступ контейнера сборки к прокси Go-модулей (`proxy.golang.org`) при первой сборке.
 
 Сборка отдельного процесса из корня репозитория:
@@ -80,6 +82,8 @@ openssl genpkey -algorithm ED25519 -out deploy/data/auth-jwt-signing-key.pem
 ```bash
 docker compose --project-directory . --env-file .env.example -f deploy/docker-compose.yml up --build --wait --wait-timeout 180
 ```
+
+Внешние образы закреплены по digest; перечень ссылок, проверка обновления на существующих томах и откат описаны в [docs/compose-images.md](docs/compose-images.md).
 
 Для личных значений используйте отдельный файл: `--env-file .env`. Переменные окружения оболочки имеют приоритет над файлом, поэтому значение из shell переопределяет значение из `.env`.
 
