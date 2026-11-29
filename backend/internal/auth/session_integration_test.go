@@ -69,6 +69,7 @@ func newFixture(t *testing.T) *fixture {
 	codec := access.NewCodec(private, manual)
 	module := auth.New(auth.Deps{
 		Accounts:      store,
+		Search:        store,
 		Sessions:      store,
 		SessionReader: store,
 		LoginAttempts: store,

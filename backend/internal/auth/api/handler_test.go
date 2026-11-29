@@ -27,6 +27,7 @@ type fakeService struct {
 	refresh       func(string) (auth.TokenPair, error)
 	authenticate  func(string) (auth.Claims, error)
 	getMe         func(auth.Claims) (auth.Profile, error)
+	search        func(string, string, *int32) ([]auth.SearchResult, error)
 	logout        func(auth.Claims, bool) error
 }
 

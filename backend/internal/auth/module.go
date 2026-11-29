@@ -137,6 +137,7 @@ type RefreshTokens interface {
 // Deps задаёт зависимости модуля Auth.
 type Deps struct {
 	Accounts      AccountRepository
+	Search        UserSearchRepository
 	Sessions      SessionRepository
 	SessionReader SessionReader
 	LoginAttempts LoginAttemptStore

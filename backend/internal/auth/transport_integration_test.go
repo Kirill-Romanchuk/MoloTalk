@@ -299,29 +299,49 @@ func TestTransportDatabaseUnavailableIsSafeAndCorrelated(t *testing.T) {
 	}
 	t.Cleanup(pool.Close)
 	f.store = authpostgres.New(pool)
-	f.module = auth.New(auth.Deps{Accounts: f.store, Tokens: f.codec})
+	f.module = auth.New(auth.Deps{Accounts: f.store, Search: f.store, Tokens: f.codec})
 	transport := newTransport(t, f)
 
-	const requestID = "req-db-outage"
-	response, body := transport.post(t, "GetMe", `{}`, requestID, pair.AccessToken)
-	if response.StatusCode != http.StatusServiceUnavailable {
-		t.Fatalf("GetMe status = %d, want 503", response.StatusCode)
+	const searchQuery = "private-search-query"
+	for _, tc := range []struct {
+		method  string
+		payload string
+	}{
+		{method: "GetMe", payload: "{}"},
+		{method: "SearchUsers", payload: `{"query":"` + searchQuery + `"}`},
+	} {
+		t.Run(tc.method, func(t *testing.T) {
+			requestID := "req-db-outage-" + tc.method
+			response, body := transport.post(t, tc.method, tc.payload, requestID, pair.AccessToken)
+			if response.StatusCode != http.StatusServiceUnavailable {
+				t.Fatalf("%s status = %d, want 503", tc.method, response.StatusCode)
+			}
+			assertTransportCode(t, body, "unavailable")
+			logs := transport.logs.String()
+			for _, secret := range []string{sensitiveDetail, searchQuery, pair.AccessToken, pair.Profile.Identifier} {
+				if strings.Contains(string(body), secret) || strings.Contains(logs, secret) {
+					t.Fatal("private data leaked from the transport")
+				}
+			}
+			for _, line := range strings.Split(logs, "\n") {
+				var entry struct {
+					RequestID string `json:"request_id"`
+					Reason    string `json:"reason"`
+				}
+				if json.Unmarshal([]byte(line), &entry) == nil && entry.RequestID == requestID && entry.Reason == "postgres_unavailable" {
+					return
+				}
+			}
+			t.Fatal("missing safe PostgreSQL failure reason for the request ID")
+		})
 	}
-	assertTransportCode(t, body, "unavailable")
-	logs := transport.logs.String()
-	if strings.Contains(string(body), sensitiveDetail) || strings.Contains(logs, sensitiveDetail) {
-		t.Fatal("driver detail leaked from the transport")
+
+	f.clock.Advance(auth.AccessTokenTTL)
+	response, body := transport.post(t, "SearchUsers", `{"query":"Bob"}`, "req-search-expired", pair.AccessToken)
+	if response.StatusCode != http.StatusUnauthorized {
+		t.Fatalf("search with expired token against unreachable database = %d, want 401", response.StatusCode)
 	}
-	for _, line := range strings.Split(logs, "\n") {
-		var entry struct {
-			RequestID string `json:"request_id"`
-			Reason    string `json:"reason"`
-		}
-		if json.Unmarshal([]byte(line), &entry) == nil && entry.RequestID == requestID && entry.Reason == "postgres_unavailable" {
-			return
-		}
-	}
-	t.Fatal("missing safe PostgreSQL failure reason for the request ID")
+	assertTransportCode(t, body, "unauthenticated")
 }
 
 func assertTransportCode(t *testing.T, body []byte, want string) {

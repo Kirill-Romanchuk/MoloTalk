@@ -67,6 +67,7 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("service", config.Auth.Name)
 	module := auth.New(auth.Deps{
 		Accounts:      store,
+		Search:        store,
 		Sessions:      store,
 		SessionReader: store,
 		LoginAttempts: store,

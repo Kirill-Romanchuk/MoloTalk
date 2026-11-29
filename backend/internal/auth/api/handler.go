@@ -24,6 +24,7 @@ type Service interface {
 	Login(ctx context.Context, input auth.LoginInput) (auth.TokenPair, error)
 	Refresh(ctx context.Context, refreshToken string) (auth.TokenPair, error)
 	GetMe(ctx context.Context, claims auth.Claims) (auth.Profile, error)
+	SearchUsers(ctx context.Context, callerID, query string, requestedLimit *int32) ([]auth.SearchResult, error)
 	Logout(ctx context.Context, claims auth.Claims, allSessions bool) error
 	Authenticate(ctx context.Context, token string) (auth.Claims, error)
 }
