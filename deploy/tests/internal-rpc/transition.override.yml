@@ -1,0 +1,10 @@
+services:
+  server:
+    environment:
+      INTERNAL_RPC_SERVER_CERT_FILE: /certs/server-new.pem
+      INTERNAL_RPC_SERVER_KEY_FILE: /certs/server-new.key
+      INTERNAL_RPC_CLIENT_CA_FILE: /certs/ca-bundle.pem
+  client:
+    environment:
+      PROBE_REQUEST_ID: compose-transition
+      INTERNAL_RPC_SERVER_CA_FILE: /certs/ca-new.pem

@@ -35,7 +35,7 @@
 | Обязательные массивы помечены `REQUIRED`, допускают `[]` | `required` в схемах | D3, документированное исключение |
 | `optional`-поля могут допускать `null` в схеме | `UpdateProfileRequest.clearAvatar` и др. | Ограничение генератора; runtime protovalidate строже, ответы `null` не выдают |
 | Произвольный CEL не исполняется схемой | `ReceiptUpdated` oneof | Ограничение генератора; исполнитель — protovalidate |
-| Security: `bearerAuth` и `serviceBearer` из base-файлов | `components.securitySchemes` | Регистрация/вход/refresh имеют `security: []` |
+| Security: `bearerAuth` и `mutualTLS` из base-файлов | `components.securitySchemes` | Регистрация/вход/refresh имеют `security: []`; внутренние операции требуют mTLS |
 
 ## Проверки
 
@@ -44,7 +44,7 @@ public paths:   29
 internal paths: 5
 Login.security:   []            Register/RefreshToken: []
 GetMe.security:   null (наследует bearerAuth)
-internal:         serviceBearer
+internal:         mutualTLS
 text.maxLength:   4096
 attachmentIds:    maxItems 5, ULID — CEL-правило, в схеме pattern отсутствует
 ```

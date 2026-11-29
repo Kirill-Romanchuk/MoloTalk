@@ -15,8 +15,13 @@ import (
 )
 
 // NewServer создаёт Connect-сервер с валидацией запросов и безопасными ошибками.
-func NewServer() *connect.Server {
-	return connect.NewServer(ValidationInterceptor, ErrorInterceptor)
+// Дополнительные interceptor выполняются до валидации, например проверка
+// служебной идентичности внутреннего транспорта.
+func NewServer(extra ...connect.ServerInterceptor) *connect.Server {
+	interceptors := make([]connect.ServerInterceptor, 0, len(extra)+2)
+	interceptors = append(interceptors, extra...)
+	interceptors = append(interceptors, ValidationInterceptor, ErrorInterceptor)
+	return connect.NewServer(interceptors...)
 }
 
 // ValidationInterceptor проверяет каждое входящее сообщение до прикладного

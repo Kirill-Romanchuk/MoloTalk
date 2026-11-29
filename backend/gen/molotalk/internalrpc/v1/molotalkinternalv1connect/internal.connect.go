@@ -7,7 +7,7 @@ package molotalkinternalv1connect
 import (
 	connect "connectrpc.com/connect/v2"
 	context "context"
-	v1 "github.com/MoloTeam/MoloTalk/backend/gen/molotalk/internal/v1"
+	v1 "github.com/MoloTeam/MoloTalk/backend/gen/molotalk/internalrpc/v1"
 	emptypb "google.golang.org/protobuf/types/known/emptypb"
 	sync "sync"
 )

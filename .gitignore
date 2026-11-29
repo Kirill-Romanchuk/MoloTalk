@@ -49,7 +49,9 @@ reports/
 
 # Docker / local data
 deploy/data/
+deploy/data/
 deploy/.volumes/
+deploy/tests/internal-rpc/certs/
 docker-compose.override.yml
 *.sqlite
 *.db

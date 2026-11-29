@@ -3,14 +3,13 @@
   "info": {
     "title": "MoloTalk internal API",
     "version": "0.1.0",
-    "description": "Внутренний контракт MoloTalk. Источник — proto; документ сгенерирован.\nВсе операции требуют служебного токена.\n"
+    "description": "Внутренний контракт MoloTalk. Источник — proto; документ сгенерирован.\nВсе операции требуют взаимной проверки TLS-сертификатов сервисов.\n"
   },
   "components": {
     "securitySchemes": {
-      "serviceBearer": {
-        "type": "http",
-        "scheme": "bearer",
-        "bearerFormat": "JWT"
+      "mutualTLS": {
+        "type": "mutualTLS",
+        "description": "Клиентский и серверный сертификаты доверенного внутреннего CA.\nСервисная идентичность задаётся URI SAN urn:molotalk:service:\u003cname\u003e,\nразрешённые вызывающие — точной политикой процедуры.\n"
       }
     },
     "schemas": {
@@ -273,7 +272,7 @@
   },
   "security": [
     {
-      "serviceBearer": []
+      "mutualTLS": []
     }
   ],
   "paths": {

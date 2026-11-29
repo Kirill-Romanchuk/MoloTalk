@@ -1,8 +1,16 @@
 version: v2
+# Wire names come from proto. The internal RPC Go mapping makes adapters
+# importable from backend/cmd and backend/internal.
 plugins:
   - remote: buf.build/protocolbuffers/go:v1.36.12
     out: ../backend/gen
-    opt: paths=source_relative
+    opt:
+      - paths=import
+      - module=github.com/MoloTeam/MoloTalk/backend/gen
+      - Mmolotalk/internal/v1/internal.proto=github.com/MoloTeam/MoloTalk/backend/gen/molotalk/internalrpc/v1;molotalkinternalv1
   - remote: buf.build/connectrpc/go:v2.0.2
     out: ../backend/gen
-    opt: paths=source_relative
+    opt:
+      - paths=import
+      - module=github.com/MoloTeam/MoloTalk/backend/gen
+      - Mmolotalk/internal/v1/internal.proto=github.com/MoloTeam/MoloTalk/backend/gen/molotalk/internalrpc/v1;molotalkinternalv1

@@ -348,6 +348,9 @@ func checkAllowed(client *http.Client) error {
 }
 
 var forbiddenPaths = []string{
+	"/molotalk.internal.v1.AuthInternalService/IntrospectSession",
+	"/molotalk.internal.v1.ChatInternalService/CheckChatAccess",
+	"/molotalk.internal.v1.PresenceInternalService/Heartbeat",
 	"/molotalk.v1.AuthService/IntrospectSession",
 	"/molotalk.v1.ChatService/CheckChatAccess",
 	"/molotalk.v1.ChatService/GetUserChatIds",

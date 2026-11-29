@@ -1,0 +1,7 @@
+services:
+  client:
+    environment:
+      PROBE_REQUEST_ID: compose-denied
+      PROBE_EXPECT: denied
+      INTERNAL_RPC_CLIENT_CERT_FILE: /certs/client-media.pem
+      INTERNAL_RPC_CLIENT_KEY_FILE: /certs/client-media.key

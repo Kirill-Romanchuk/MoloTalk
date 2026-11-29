@@ -1,0 +1,9 @@
+services:
+  server:
+    environment:
+      PROBE_DELAY: 2s
+  client:
+    environment:
+      PROBE_REQUEST_ID: compose-timeout
+      PROBE_EXPECT: timeout
+      INTERNAL_RPC_TIMEOUT: 300ms

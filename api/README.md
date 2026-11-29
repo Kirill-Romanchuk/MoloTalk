@@ -16,7 +16,7 @@ api/
   buf.gen.ts.yaml               TypeScript публичного пакета
   buf.gen.openapi.*.yaml        OpenAPI public/internal с base-файлами
   openapi/base.public.yaml      security и исключения без access token
-  openapi/base.internal.yaml    служебный Bearer
+  openapi/base.internal.yaml    взаимный TLS для внутренних RPC
   openapi/comparison.md         однократная сверка и отклонения
   gen/openapi/public.json       golden публичного OpenAPI
   gen/openapi/internal.json     golden внутреннего OpenAPI
@@ -45,6 +45,9 @@ api/
 | `@bufbuild/protobuf`, `@connectrpc/connect*` | 2.17.0 / 2.3.0 | Apache-2.0 |
 
 Плагины Go, Connect и TypeScript — удалённые, их версии закреплены в шаблонах.
+Go-шаблон отображает `molotalk/internal/v1/internal.proto` в каталог
+`backend/gen/molotalk/internalrpc/v1`. Backend может импортировать модели и
+Connect-адаптеры. Имена proto-пакета и RPC на проводе сохраняются.
 OpenAPI собирается локальным запуском закреплённой версии плагина: удалённый
 плагин не поддерживает `base`. `protoc` и Docker не требуются.
 

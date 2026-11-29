@@ -1,8 +1,9 @@
-// Package bootstrap собирает процесс из конфигурации, модуля и слушателя.
+// Package bootstrap собирает процесс из конфигурации, модуля и слушателей.
 package bootstrap
 
 import (
 	"context"
+
 	"errors"
 	"fmt"
 	"io"
@@ -15,6 +16,7 @@ import (
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/config"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/httpserver"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/idgen"
+	"github.com/MoloTeam/MoloTalk/backend/internal/platform/internalrpc"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/logging"
 )
 
@@ -36,34 +38,49 @@ type Application struct {
 	Shutdown func(context.Context) error
 }
 
+// Internal описывает отдельный внутренний TLS-слушатель. Он не публикуется
+// через Caddy и обслуживает только собственный handler.
+type Internal struct {
+	Settings internalrpc.Settings
+	Server   *internalrpc.Server
+}
+
 // Options задаёт зависимости точки входа.
 type Options struct {
-	Service config.Service
-	Hosted  Hosted
-	Getenv  func(string) string
-	Listen  func(network, address string) (net.Listener, error)
-	Out     io.Writer
-	IDs     idgen.IDGenerator
+	Service  config.Service
+	Hosted   Hosted
+	Getenv   func(string) string
+	Listen   func(network, address string) (net.Listener, error)
+	Out      io.Writer
+	IDs      idgen.IDGenerator
+	Internal *Internal
 
 	// Configure открывает ресурсы до регистрации маршрутов и старта HTTP.
 	// При частичной ошибке возвращает Application с Shutdown для уже открытых ресурсов.
 	Configure func(context.Context) (Application, error)
 }
 
-// Run проверяет настройки, открывает слушатель и обслуживает запросы до
+// Run проверяет настройки, открывает слушатели и обслуживает запросы до
 // отмены контекста. Ошибка сборки возвращается до начала обслуживания.
 func Run(ctx context.Context, options Options) (runErr error) {
 	cfg, err := config.Load(options.Service, options.Getenv)
 	if err != nil {
 		return err
 	}
+	var internalServer *http.Server
+	if options.Internal != nil {
+		internalServer, err = options.Internal.Server.NewHTTPServer(options.Internal.Settings)
+		if err != nil {
+			return &lifecycleError{"configure internal RPC", err}
+		}
+	}
 
 	runtimeCtx, cancel := context.WithCancel(ctx)
 	var app Application
-	var server *http.Server
+	var started bool
 	defer func() {
 		cancel()
-		if server == nil {
+		if !started {
 			runErr = errors.Join(runErr, stopProcess(nil, app.Shutdown))
 		}
 	}()
@@ -116,48 +133,86 @@ func Run(ctx context.Context, options Options) (runErr error) {
 		}
 		return fmt.Errorf("listen on %s: %w", cfg.Addr(), err)
 	}
-	server = &http.Server{
+	server := &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: 5 * time.Second,
 		BaseContext:       func(net.Listener) context.Context { return runtimeCtx },
 	}
+	servers := []*http.Server{server}
 
-	serveDone := make(chan struct{})
-	stopped := make(chan error, 1)
-	go func() {
-		select {
-		case <-runtimeCtx.Done():
-		case <-serveDone:
+	var internalListener net.Listener
+	if internalServer != nil {
+		internalListener, err = listen("tcp", internalServer.Addr)
+		if err != nil {
+			if internalListener != nil {
+				_ = internalListener.Close()
+			}
+			_ = listener.Close()
+			return fmt.Errorf("listen on internal %s: %w", internalServer.Addr, err)
 		}
-		cancel()
-		stopped <- stopProcess(server, app.Shutdown)
-	}()
-
-	err = server.Serve(listener)
-	close(serveDone)
-	if errors.Is(err, http.ErrServerClosed) {
-		err = nil
+		internalServer.BaseContext = func(net.Listener) context.Context { return runtimeCtx }
+		servers = append(servers, internalServer)
 	}
-	return errors.Join(err, <-stopped)
-}
 
-func stopProcess(server *http.Server, shutdown func(context.Context) error) error {
-	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
-	defer cancel()
-	return stop(ctx, server, shutdown)
-}
-
-func stop(ctx context.Context, server *http.Server, shutdown func(context.Context) error) error {
-	results := make(chan error, 2)
-	pending := 0
-	if server != nil {
-		pending++
+	started = true
+	serveErrors := make(chan error, len(servers))
+	go func() {
+		serveErrors <- server.Serve(listener)
+	}()
+	if internalServer != nil {
 		go func() {
-			results <- server.Shutdown(ctx)
+			serveErrors <- internalServer.ServeTLS(internalListener, "", "")
 		}()
 	}
+
+	var serveErr error
+	select {
+	case serveErr = <-serveErrors:
+	case <-runtimeCtx.Done():
+	}
+
+	cancel()
+	stopErr := stopProcess(servers, app.Shutdown)
+	for range len(servers) - 1 {
+		err := <-serveErrors
+		if !errors.Is(err, http.ErrServerClosed) {
+			serveErr = errors.Join(serveErr, err)
+		}
+	}
+	if errors.Is(serveErr, http.ErrServerClosed) {
+		serveErr = nil
+	}
+	return errors.Join(serveErr, stopErr)
+}
+
+func stopProcess(servers []*http.Server, shutdown func(context.Context) error) error {
+	ctx, cancel := context.WithTimeout(context.Background(), shutdownTimeout)
+	defer cancel()
+	return stopAll(ctx, servers, shutdown)
+}
+
+// stop сохраняет прежний контракт остановки одного сервера для проверок.
+func stop(ctx context.Context, server *http.Server, shutdown func(context.Context) error) error {
+	return stopAll(ctx, []*http.Server{server}, shutdown)
+}
+
+func stopAll(ctx context.Context, servers []*http.Server, shutdown func(context.Context) error) error {
+	pending := len(servers)
 	if shutdown != nil {
 		pending++
+	}
+	results := make(chan error, pending)
+
+	for _, server := range servers {
+		if server == nil {
+			pending--
+			continue
+		}
+		go func(server *http.Server) {
+			results <- server.Shutdown(ctx)
+		}(server)
+	}
+	if shutdown != nil {
 		go func() {
 			err := shutdown(ctx)
 			if err != nil {
@@ -175,14 +230,20 @@ func stop(ctx context.Context, server *http.Server, shutdown func(context.Contex
 		case <-ctx.Done():
 			err = errors.Join(err, ctx.Err())
 			// Shutdown не закрывает активные HTTP-соединения по истечении бюджета.
-			if server != nil {
-				_ = server.Close()
+			for _, server := range servers {
+				if server != nil {
+					_ = server.Close()
+				}
 			}
 			return err
 		}
 	}
-	if server != nil && ctx.Err() != nil {
-		_ = server.Close()
+	if ctx.Err() != nil {
+		for _, server := range servers {
+			if server != nil {
+				_ = server.Close()
+			}
+		}
 	}
 	return err
 }

@@ -4,12 +4,14 @@ info:
   version: 0.1.0
   description: |
     Внутренний контракт MoloTalk. Источник — proto; документ сгенерирован.
-    Все операции требуют служебного токена.
+    Все операции требуют взаимной проверки TLS-сертификатов сервисов.
 components:
   securitySchemes:
-    serviceBearer:
-      type: http
-      scheme: bearer
-      bearerFormat: JWT
+    mutualTLS:
+      type: mutualTLS
+      description: |
+        Клиентский и серверный сертификаты доверенного внутреннего CA.
+        Сервисная идентичность задаётся URI SAN urn:molotalk:service:<name>,
+        разрешённые вызывающие — точной политикой процедуры.
 security:
-  - serviceBearer: []
+  - mutualTLS: []
