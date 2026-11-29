@@ -1,6 +1,6 @@
 import type { GatewayEnvelope } from "@api/molotalk/v1/gateway_pb";
 
-import type { ChatSummary, Profile } from "../state/store";
+import type { ChatMessage, ChatSummary, Profile } from "../state/store";
 
 // Порты — единственная точка, через которую слой обмена говорит с транспортом.
 // UI об этих интерфейсах не знает: он вызывает действия приложения.
@@ -51,6 +51,23 @@ export interface DialogApi {
   getChat(chatId: string): Promise<ChatSummary>;
   searchUsers(query: string): Promise<Profile[]>;
   createDirectChat(peerId: string): Promise<ChatSummary>;
+}
+
+export type MessageQuery =
+  | { kind: "latest" }
+  | { kind: "before"; to: string }
+  | { kind: "after"; from: string }
+  | { kind: "range"; from: string; to: string }
+  | { kind: "cursor"; cursor: string };
+
+export interface MessagePage {
+  messages: ChatMessage[];
+  cursor?: string;
+}
+
+export interface MessageApi {
+  send(chatId: string, clientId: string, text: string): Promise<ChatMessage>;
+  read(chatId: string, query: MessageQuery, signal: AbortSignal): Promise<MessagePage>;
 }
 
 // Серверные кадры Gateway: всё, что браузер получает от сервера, кроме ошибок.

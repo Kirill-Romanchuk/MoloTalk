@@ -44,6 +44,14 @@ func (s *service) ListChats(context.Context, string, *int, string) (chat.DialogP
 	return chat.DialogPage{}, nil
 }
 
+func (s *service) SendMessage(context.Context, chat.SendTextCommand) (chat.Message, error) {
+	return chat.Message{}, chat.ErrMessageConflict
+}
+
+func (s *service) GetMessages(context.Context, string, chat.HistoryRequest) (chat.MessagePage, error) {
+	return chat.MessagePage{}, chat.ErrDialogNotFound
+}
+
 func TestPublicChatTransportUsesVerifiedActor(t *testing.T) {
 	t.Parallel()
 	s := &service{}

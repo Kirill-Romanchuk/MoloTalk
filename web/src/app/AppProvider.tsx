@@ -34,3 +34,7 @@ export function useAppActions(): AppActions {
 export function useDialogActions() {
   return useApp().dialogActions;
 }
+
+export function useMessageActions() {
+  return useApp().messageActions;
+}

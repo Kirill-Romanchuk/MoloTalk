@@ -23,11 +23,16 @@ type Member struct {
 
 // Message — сообщение чата.
 type Message struct {
-	ID      string
-	ChatID  string
-	Author  string
-	Body    string
-	Version int
+	ID            string
+	ChatID        string
+	Author        string
+	ClientID      string
+	Body          string
+	Version       int
+	CreatedAt     time.Time
+	EditedAt      *time.Time
+	DeletedAt     *time.Time
+	AuthorProfile Member
 }
 
 // Receipt — подтверждение прочтения.
@@ -80,6 +85,8 @@ type GroupUnitOfWork interface {
 // Deps задаёт зависимости модуля Chat.
 type Deps struct {
 	Dialogs    DialogRepository
+	Texts      TextRepository
+	Events     MessageEvents
 	Access     DialogAccessRepository
 	CursorKey  []byte
 	Chats      ChatRepository

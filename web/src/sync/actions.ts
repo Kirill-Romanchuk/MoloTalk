@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { HeartbeatSchema, IdentifySchema } from "@api/molotalk/v1/gateway_pb";
+import { HeartbeatSchema, IdentifySchema, type ServerEvent } from "@api/molotalk/v1/gateway_pb";
 
 import type { SessionActions } from "./authSession";
 import type { ClientFrame, GatewaySession, ServerFrame, SocketPort } from "./ports";
@@ -19,7 +19,8 @@ export interface ActionDeps {
   now(): number;
   session(rejectedAccess?: string): Promise<GatewaySession | null>;
   revoke(id: string): Promise<void>;
-  reconcile(): void;
+  reconcile(history?: boolean): void;
+  event?(event: ServerEvent): void;
 }
 
 type Timeout = ReturnType<typeof setTimeout>;
@@ -39,7 +40,7 @@ const heartbeatTimeout = 60_000;
 const readyTimeout = 10_000;
 const maximumRememberedEvents = 512;
 
-export function createActions({ store, socket, now, session, revoke, reconcile }: ActionDeps): RealtimeActions {
+export function createActions({ store, socket, now, session, revoke, reconcile, event: onEvent }: ActionDeps): RealtimeActions {
   let active = false;
   let generation = 0;
   let attempts = 0;
@@ -141,7 +142,7 @@ export function createActions({ store, socket, now, session, revoke, reconcile }
       const lead = Math.min(30_000, Math.max(1_000, remaining / 3));
       connection.renew = setTimeout(() => void renew(connection), Math.max(1_000, remaining - lead));
       store.update({ connection: "ready", ...(store.getState().error === "socket_error" ? { error: null } : {}) });
-      reconcile();
+      reconcile(true);
       return;
     }
     if (frame.case === "heartbeatAck") {
@@ -157,6 +158,7 @@ export function createActions({ store, socket, now, session, revoke, reconcile }
       if (event.value.revision <= (revisions.get(id) ?? 0)) return;
       remember(revisions, id, event.value.revision);
     }
+    onEvent?.(frame.value);
     store.update({ lastEventType: event.case ?? null });
     if (event.case !== "profileChanged" && event.case !== "presenceChanged") reconcile();
   }
@@ -183,7 +185,7 @@ export function createActions({ store, socket, now, session, revoke, reconcile }
           if (current === connection) receive(connection, frame);
         },
         onUnknown() {
-          if (current === connection && connection.ready) reconcile();
+          if (current === connection && connection.ready) reconcile(true);
         },
         onClose(code) {
           disconnected(connection, code);

@@ -67,8 +67,18 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 		return bootstrap.Application{}, errors.New("chat: invalid database configuration")
 	}
 	store := postgres.New(pool)
+	var publisher *chatrpc.Publisher
+	var events chat.MessageEvents
+	if address := os.Getenv("CHAT_NATS_URL"); address != "" {
+		publisher, err = chatrpc.OpenPublisher(address, logging.New(os.Stdout, config.Chat.Name))
+		if err != nil {
+			pool.Close()
+			return bootstrap.Application{}, err
+		}
+		events = publisher
+	}
 	module := chat.New(chat.Deps{
-		Dialogs: store, Access: store, CursorKey: cursorKey,
+		Dialogs: store, Texts: store, Events: events, Access: store, CursorKey: cursorKey,
 		Clock: clk, IDs: idgen.NewSystem(clk),
 	})
 	app := bootstrap.Application{
@@ -80,6 +90,9 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 			return nil
 		},
 		Shutdown: func(context.Context) error {
+			if publisher != nil {
+				publisher.Close()
+			}
 			pool.Close()
 			return nil
 		},

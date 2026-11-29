@@ -63,7 +63,10 @@ export function createDialogActions(store: Store, api: DialogApi) {
     loadDialogs,
     async loadDialog(chatId: string): Promise<void> {
       const request = ++cardRequest;
-      store.update({ selectedChatId: chatId, dialogCard: { status: "loading", chat: null } });
+      store.update(({ dialogCard }) => ({
+        selectedChatId: chatId,
+        dialogCard: { status: "loading", chat: dialogCard.chat?.id === chatId ? dialogCard.chat : null },
+      }));
       try {
         const chat = await api.getChat(chatId);
         if (request === cardRequest) store.update({ dialogCard: { status: "ready", chat } });

@@ -17,6 +17,35 @@ export type SessionNotice = "session_expired" | "session_unavailable" | "logout_
 
 export type DialogRequestStatus = "idle" | "loading" | "ready" | "error" | "unauthenticated" | "not_found";
 
+export interface ChatMessage {
+  id: string;
+  chatId: string;
+  clientId: string;
+  authorId: string;
+  authorName: string;
+  text?: string;
+  revision: number;
+  deleted: boolean;
+  createdAt: number;
+}
+
+export interface MessageDraft {
+  text: string;
+  pending?: { id: string; status: "sending" | "failed" };
+}
+
+export interface MessageHistory {
+  chatId: string | null;
+  items: ChatMessage[];
+  status: "loading" | "ready" | "error" | "unavailable";
+  hasEarlier: boolean;
+  paging: boolean;
+}
+
+export function emptyHistory(chatId: string | null = null): MessageHistory {
+  return { chatId, items: [], status: "loading", hasEarlier: false, paging: false };
+}
+
 export interface AppState {
   connection: ConnectionStatus;
   session: SessionStatus;
@@ -31,6 +60,8 @@ export interface AppState {
   dialogSearch: { status: DialogRequestStatus; query: string; users: Profile[] };
   directChatStatus: DialogRequestStatus;
   messages: Record<string, string[]>;
+  history: MessageHistory;
+  drafts: Record<string, MessageDraft>;
   lastEventType: string | null;
   error: string | null;
 }
@@ -54,6 +85,10 @@ function cloneState(state: AppState): AppState {
     dialogList: { ...state.dialogList },
     dialogCard: { ...state.dialogCard, chat: state.dialogCard.chat ? { ...state.dialogCard.chat } : null },
     dialogSearch: { ...state.dialogSearch, users: state.dialogSearch.users.map((user) => ({ ...user })) },
+    history: { ...state.history, items: state.history.items.map((item) => ({ ...item })) },
+    drafts: Object.fromEntries(Object.entries(state.drafts).map(([id, draft]) => [
+      id, { ...draft, pending: draft.pending ? { ...draft.pending } : undefined },
+    ])),
     messages: Object.fromEntries(
       Object.entries(state.messages).map(([chatId, ids]) => [chatId, [...ids]]),
     ),
@@ -76,6 +111,8 @@ export function createInitialState(overrides: Partial<AppState> = {}): AppState 
     dialogSearch: { status: "idle", query: "", users: [] },
     directChatStatus: "idle",
     messages: {},
+    history: emptyHistory(),
+    drafts: {},
     lastEventType: null,
     error: null,
     ...overrides,

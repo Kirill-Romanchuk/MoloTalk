@@ -29,6 +29,10 @@ function renderAt(path: string, options: CreateAppOptions = {}) {
     socket: { connect: () => () => {} },
     session: sharedSession().tab(),
     dialogApi,
+    messageApi: {
+      read: async () => ({ messages: [] }),
+      send: async () => { throw new Error("unexpected send"); },
+    },
     ...options,
   });
   render(
@@ -61,8 +65,8 @@ describe("routes", () => {
     expect(screen.getByText("Восстанавливаем сеанс…")).toBeDefined();
     expect(connect).not.toHaveBeenCalled();
     await act(async () => profile.resolve(testProfile));
-    expect((await screen.findByRole("region", { name: "История и статусы" })).textContent).toContain(`Диалог: ${chatId}`);
-    expect(screen.getByRole("region", { name: "Редактор" }).textContent).toContain(`Диалог: ${chatId}`);
+    expect(await screen.findByText("В этом диалоге пока нет сообщений.")).toBeDefined();
+    expect(screen.getByRole("form", { name: "Редактор" })).toBeDefined();
     expect(screen.getByLabelText("Current path").textContent).toBe(`/chats/${chatId}`);
     expect(connect).toHaveBeenCalledTimes(1);
   });

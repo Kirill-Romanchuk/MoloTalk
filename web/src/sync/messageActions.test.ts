@@ -1,0 +1,124 @@
+import { create } from "@bufbuild/protobuf";
+import { ServerEventSchema } from "@api/molotalk/v1/gateway_pb";
+import { MessageSchema } from "@api/molotalk/v1/types_pb";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import { createStore, type ChatMessage } from "../state/store";
+import { createMessageActions, validText } from "./messageActions";
+import type { MessageApi, MessagePage } from "./ports";
+import { deferred } from "./test/authFixtures";
+
+function item(id: string, revision = 1): ChatMessage {
+  return { id, chatId: "chat", authorId: "person", authorName: "Author", clientId: id,
+    revision, text: id, deleted: false, createdAt: 10 };
+}
+
+function created(id: string, revision = 1) {
+  return create(ServerEventSchema, { eventId: id, event: {
+    case: "messageCreated", value: create(MessageSchema, { id, chatId: "chat",
+      authorId: "person", clientMessageId: id, text: id, revision }),
+  } });
+}
+
+const stop: (() => void)[] = [];
+function setup(overrides: Partial<MessageApi> = {}) {
+  const store = createStore();
+  const api: MessageApi = {
+    send: async () => item("sent"),
+    read: async () => ({ messages: [] }),
+    ...overrides,
+  };
+  const actions = createMessageActions(store, api, () => "stable-key");
+  stop.push(actions.close);
+  return { actions, store };
+}
+
+afterEach(() => { for (const close of stop.splice(0)) close(); });
+
+describe("text history", () => {
+  it("uses Unicode code points and rejects whitespace", () => {
+    expect(validText("😺".repeat(4096))).toBe(true);
+    expect(validText("😺".repeat(4097))).toBe(false);
+    expect(validText(" \u2003\t")).toBe(false);
+  });
+
+  it("keeps the failed draft and retries the same command once", async () => {
+    let fail!: (error: Error) => void;
+    const first = new Promise<ChatMessage>((_, reject) => { fail = reject; });
+    const send = vi.fn<MessageApi["send"]>().mockImplementationOnce(() => first)
+      .mockResolvedValue({ ...item("saved"), text: "hello" });
+    const { actions, store } = setup({ send });
+    actions.open("chat");
+    actions.draft("chat", "hello");
+    const request = actions.send("chat");
+    await actions.send("chat");
+    expect(send).toHaveBeenCalledTimes(1);
+    fail(new Error("network"));
+    await request;
+    expect(store.getState().drafts.chat).toEqual({ text: "hello", pending: { id: "stable-key", status: "failed" } });
+    actions.event(created("saved"));
+    await actions.send("chat");
+    expect(send.mock.calls).toEqual([["chat", "stable-key", "hello"], ["chat", "stable-key", "hello"]]);
+    expect(store.getState().drafts.chat).toEqual({ text: "" });
+    expect(store.getState().history.items.map(({ id }) => id)).toEqual(["saved"]);
+  });
+
+  it("re-reads a wider window and catches a late lower ID and events between pages", async () => {
+    const between = deferred<MessagePage>();
+    const read = vi.fn<MessageApi["read"]>()
+      .mockResolvedValueOnce({ messages: [item("20"), item("40")], cursor: "older"})
+      .mockResolvedValueOnce({ messages: [item("40"), item("50")], cursor: "latest" })
+      .mockResolvedValueOnce({ messages: [item("20"), item("30")], cursor: "range" })
+      .mockImplementationOnce(() => between.promise)
+      .mockResolvedValueOnce({ messages: [item("40"), item("50")], cursor: "latest-2" })
+      .mockResolvedValueOnce({ messages: [item("20"), item("30"), item("35", 2), item("40"), item("50")] });
+    const { actions, store } = setup({ read });
+    actions.open("chat");
+    await vi.waitFor(() => expect(store.getState().history.status).toBe("ready"));
+    const refresh = actions.refresh();
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(4));
+    actions.event(created("35", 2));
+    actions.event(created("35", 1));
+    between.resolve({ messages: [item("40"), item("50")] });
+    await refresh;
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(6));
+    expect(read.mock.calls.map(([, q]) => q.kind)).toEqual(["latest", "latest", "range", "cursor", "latest", "range"]);
+    expect(store.getState().history.items.map(({ id, revision }) => [id, revision])).toEqual(
+      [["20", 1], ["30", 1], ["35", 2], ["40", 1], ["50", 1]],
+    );
+  });
+
+  it("preloads older rows and applies the server tombstone over an older event", async () => {
+    const historical = { ...item("02", 2), text: undefined, deleted: true };
+    const read = vi.fn<MessageApi["read"]>()
+      .mockResolvedValueOnce({ messages: [item("10")], cursor: "older" })
+      .mockResolvedValueOnce({ messages: [item("01"), historical] });
+    const { actions, store } = setup({ read });
+    actions.open("chat");
+    await vi.waitFor(() => expect(store.getState().history.hasEarlier).toBe(true));
+    await actions.loadEarlier();
+    actions.event(created("02", 1));
+    expect(read.mock.calls[1][1]).toEqual({ kind: "before", to: "10" });
+    expect(store.getState().history.items).toEqual([item("01"), historical, item("10")]);
+    expect(store.getState().history.hasEarlier).toBe(false);
+  });
+
+  it("clears protected data and ignores completion after route or session change", async () => {
+    const old = deferred<MessagePage>();
+    const read = vi.fn<MessageApi["read"]>().mockImplementationOnce(() => old.promise)
+      .mockRejectedValue(new ConnectError("not a member", Code.NotFound));
+    const { actions, store } = setup({ read });
+    actions.open("chat");
+    actions.draft("chat", "private");
+    actions.open("other");
+    old.resolve({ messages: [item("secret")] });
+    await vi.waitFor(() => expect(store.getState().history.status).toBe("unavailable"));
+    expect(read.mock.calls[0][2].aborted).toBe(true);
+    expect(store.getState().history.items).toEqual([]);
+    expect(store.getState().drafts.chat.text).toBe("private");
+    actions.reset();
+    expect(store.getState().drafts).toEqual({});
+    expect(store.getState().history.chatId).toBeNull();
+  });
+});

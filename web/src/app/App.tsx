@@ -8,7 +8,7 @@ import { Composer } from "../features/composer/Composer";
 import { DialogsScreen } from "../features/dialogs/DialogsScreen";
 import { Timeline } from "../features/timeline/Timeline";
 import type { SessionNotice } from "../state/store";
-import { useAppActions, useAppState, useDialogActions } from "./AppProvider";
+import { useAppActions, useAppState, useDialogActions, useMessageActions } from "./AppProvider";
 
 const sessionMessages: Record<SessionNotice, string> = {
   session_expired: "Сеанс завершён. Войдите снова.",
@@ -68,12 +68,17 @@ function LoginRoute() {
 function ChatScreen() {
   const { chatId } = useParams<{ chatId: string }>();
   const dialogActions = useDialogActions();
+  const messageActions = useMessageActions();
   const { dialogCard, dialogVersion } = useAppState();
   const selected = dialogCard.chat?.id === chatId ? dialogCard.chat : null;
 
   useEffect(() => {
     if (chatId) void dialogActions.loadDialog(chatId);
   }, [chatId, dialogActions, dialogVersion]);
+
+  useEffect(() => {
+    if (chatId) return messageActions.open(chatId);
+  }, [chatId, messageActions, dialogVersion]);
 
   return (
     <div className="chat-screen">
@@ -82,7 +87,6 @@ function ChatScreen() {
         {selected ? (
           <>
             <h2>{selected.title}</h2>
-            {!selected.lastMessageId && <p>В этом диалоге пока нет сообщений.</p>}
             <Timeline chatId={selected.id} />
             <Composer chatId={selected.id} />
           </>

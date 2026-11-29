@@ -15,10 +15,12 @@ import (
 	"github.com/MoloTeam/MoloTalk/backend/internal/chat"
 )
 
-type DialogService interface {
+type ChatService interface {
 	CreateDirectChat(context.Context, string, string) (chat.Dialog, error)
 	GetChat(context.Context, string, string) (chat.Dialog, error)
 	ListChats(context.Context, string, *int, string) (chat.DialogPage, error)
+	SendMessage(context.Context, chat.SendTextCommand) (chat.Message, error)
+	GetMessages(context.Context, string, chat.HistoryRequest) (chat.MessagePage, error)
 }
 
 // VerifyToken returns the user from a verified access token.
@@ -26,13 +28,13 @@ type VerifyToken func(context.Context, string) (string, error)
 
 type DialogHandler struct {
 	molotalkv1connect.UnimplementedChatServiceHandler
-	service DialogService
+	service ChatService
 	verify  VerifyToken
 }
 
 var _ molotalkv1connect.ChatServiceHandler = (*DialogHandler)(nil)
 
-func New(service DialogService, verify VerifyToken) *DialogHandler {
+func New(service ChatService, verify VerifyToken) *DialogHandler {
 	return &DialogHandler{service: service, verify: verify}
 }
 

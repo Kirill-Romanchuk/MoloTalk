@@ -8,12 +8,15 @@ import { createConnectApi } from "../sync/connectApi";
 import { createDialogActions, type DialogActions } from "../sync/dialogActions";
 import { createDialogApi } from "../sync/dialogApi";
 import { createGatewaySocket } from "../sync/gatewaySocket";
-import type { ApiPort, DialogApi, DialogSession, GatewaySession, SocketPort } from "../sync/ports";
+import { createMessageActions, type MessageActions } from "../sync/messageActions";
+import { createMessageApi } from "../sync/messageApi";
+import type { ApiPort, DialogApi, DialogSession, GatewaySession, MessageApi, SocketPort } from "../sync/ports";
 
 export interface AppInstance {
   store: Store;
   actions: AppActions;
   dialogActions: DialogActions;
+  messageActions: MessageActions;
   start(): void;
   dispose(): void;
 }
@@ -21,6 +24,7 @@ export interface AppInstance {
 export interface CreateAppOptions {
   api?: ApiPort;
   dialogApi?: DialogApi;
+  messageApi?: MessageApi;
   socket?: SocketPort;
   initial?: Partial<AppState>;
   session?: SessionEnvironment;
@@ -30,9 +34,7 @@ export interface CreateAppOptions {
 // передаются подстановки, в браузере — производственные адаптеры.
 export function createApp(options: CreateAppOptions = {}): AppInstance {
   const store = createStore(options.initial);
-  const transport = options.api && options.dialogApi
-    ? undefined
-    : createConnectTransport({ baseUrl: window.location.origin });
+  const transport = createConnectTransport({ baseUrl: window.location.origin });
   const api = options.api ?? createConnectApi({ transport });
   const socket = options.socket ?? createGatewaySocket();
   const environment = options.session ?? createBrowserSession();
@@ -41,13 +43,19 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
     session: (): Promise<DialogSession | null> => session.dialogSession(),
   });
   const dialogActions = createDialogActions(store, dialogApi);
+  const messages = options.messageApi ?? createMessageApi(
+    transport, (): Promise<DialogSession | null> => session.dialogSession(),
+  );
+  const messageActions = createMessageActions(store, messages);
   const realtime = createActions({
     store,
     socket,
     now: environment.now,
     session: (rejectedAccess): Promise<GatewaySession | null> => session.gatewaySession(rejectedAccess),
     revoke: (id): Promise<void> => session.revokeGatewaySession(id),
-    reconcile: () => {
+    event: messageActions.event,
+    reconcile: (history) => {
+      if (history) void messageActions.refresh();
       void dialogActions.loadDialogs();
       const { selectedChatId } = store.getState();
       if (selectedChatId) void dialogActions.loadDialog(selectedChatId);
@@ -59,16 +67,21 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
     store,
     stopRealtime: realtime.stopRealtime,
     startRealtime: realtime.startRealtime,
-    clearDialogs: dialogActions.resetDialogs,
+    clearDialogs: () => {
+      messageActions.reset();
+      dialogActions.resetDialogs();
+    },
   });
 
   return {
     store,
     actions: { ...realtime, ...session.actions },
     dialogActions,
+    messageActions,
     start: session.start,
     dispose() {
       session.stop();
+      messageActions.close();
       realtime.stopRealtime();
     },
   };

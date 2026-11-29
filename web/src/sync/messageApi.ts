@@ -1,0 +1,52 @@
+import { createClient, Code, ConnectError, type Transport } from "@connectrpc/connect";
+import { create } from "@bufbuild/protobuf";
+import { ChatService, GetMessagesRequestSchema } from "@api/molotalk/v1/chat_pb";
+import { MessageQueryMode, type Message } from "@api/molotalk/v1/types_pb";
+
+import type { ChatMessage } from "../state/store";
+import type { DialogSession, MessageApi } from "./ports";
+
+const modes = {
+  before: MessageQueryMode.BEFORE,
+  after: MessageQueryMode.AFTER,
+  range: MessageQueryMode.RANGE,
+} as const;
+
+export function messageFromWire(message: Message): ChatMessage {
+  return {
+    id: message.id,
+    chatId: message.chatId,
+    clientId: message.clientMessageId,
+    authorId: message.authorId,
+    authorName: message.author?.displayName ?? "",
+    text: message.deletedAt ? undefined : message.text,
+    revision: message.revision,
+    deleted: message.deletedAt !== undefined,
+    createdAt: message.createdAt ? Number(message.createdAt.seconds) * 1000 + message.createdAt.nanos / 1_000_000 : 0,
+  };
+}
+
+export function createMessageApi(transport: Transport, session: () => Promise<DialogSession | null>): MessageApi {
+  const client = createClient(ChatService, transport);
+  async function authorized(signal?: AbortSignal) {
+    const current = await session();
+    if (!current) throw new ConnectError("session required", Code.Unauthenticated);
+    return { signal, timeoutMs: 8_000, headers: { Authorization: "Bearer " + current.accessToken } };
+  }
+  return {
+    async send(chatId, clientId, text) {
+      const response = await client.sendMessage({ chatId, clientMessageId: clientId, text }, await authorized());
+      if (!response.message) throw new ConnectError("message missing", Code.DataLoss);
+      return messageFromWire(response.message);
+    },
+    async read(chatId, query, signal) {
+      const request = create(GetMessagesRequestSchema, { chatId, limit: 50 });
+      if (query.kind === "cursor") request.cursor = query.cursor;
+      if (query.kind === "before" || query.kind === "range") request.toMessageId = query.to;
+      if (query.kind === "after" || query.kind === "range") request.fromMessageId = query.from;
+      if (query.kind !== "latest" && query.kind !== "cursor") request.mode = modes[query.kind];
+      const response = await client.getMessages(request, await authorized(signal));
+      return { messages: response.messages.map(messageFromWire), cursor: response.nextCursor };
+    },
+  };
+}
