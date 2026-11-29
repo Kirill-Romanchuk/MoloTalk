@@ -127,6 +127,8 @@ jobs:
         run: |
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           bash scripts/ci/buf-breaking.sh
+      - name: Test compatibility check
+        run: bash scripts/ci/test-buf-breaking.sh
       - name: API typecheck
         run: npm --workspace api run typecheck
       - name: API tests
