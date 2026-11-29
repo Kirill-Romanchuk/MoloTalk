@@ -5,13 +5,15 @@ import fs from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
+import { create, toJson } from "@bufbuild/protobuf";
 import { timestampDate } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
 
 import { ViolationsSchema } from "../gen/buf/validate/validate_pb.ts";
 import { AuthService } from "../gen/molotalk/v1/auth_pb.ts";
-import { MediaService } from "../gen/molotalk/v1/media_pb.ts";
+import { MediaService, PrepareUploadRequestSchema } from "../gen/molotalk/v1/media_pb.ts";
+import { AttachmentSchema } from "../gen/molotalk/v1/types_pb.ts";
 
 const backend = path.resolve(import.meta.dirname, "../../../backend");
 const workDir = path.resolve(import.meta.dirname, "../../../.tmp");
@@ -57,6 +59,35 @@ function startServer() {
     });
   });
 }
+
+test("OpenAPI separates RPC namespaces and keeps upload sizes as JSON numbers", () => {
+  const readOpenAPI = (name) => JSON.parse(fs.readFileSync(
+    path.resolve(import.meta.dirname, "../../gen/openapi", name), "utf8",
+  ));
+  const publicAPI = readOpenAPI("public.json");
+  const internalAPI = readOpenAPI("internal.json");
+
+  for (const [document, namespace, count] of [
+    [publicAPI, "/molotalk.v1.", 29],
+    [internalAPI, "/molotalk.internal.v1.", 5],
+  ]) {
+    const paths = Object.entries(document.paths);
+    assert.equal(paths.length, count);
+    for (const [procedure, methods] of paths) {
+      assert.ok(procedure.startsWith(namespace), procedure);
+      assert.ok(methods.post, procedure);
+    }
+  }
+
+  for (const schema of [PrepareUploadRequestSchema, AttachmentSchema]) {
+    const property = publicAPI.components.schemas[schema.typeName].properties.sizeBytes;
+    assert.equal(property.type, "integer");
+    assert.equal(property.format, "int32");
+    assert.equal(property.minimum, 0);
+    assert.equal(property.maximum, 20_971_520);
+    assert.equal(toJson(schema, create(schema, { sizeBytes: property.maximum })).sizeBytes, property.maximum);
+  }
+});
 
 const invalidUpload = {
   purpose: 2,

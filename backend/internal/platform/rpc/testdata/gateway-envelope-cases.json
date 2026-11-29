@@ -1,0 +1,66 @@
+[
+  {
+    "name": "identify",
+    "hex": "0a070a05746f6b656e",
+    "payload": "identify",
+    "valid": true
+  },
+  {
+    "name": "heartbeat",
+    "hex": "1a00",
+    "payload": "heartbeat",
+    "valid": true
+  },
+  {
+    "name": "heartbeat ack",
+    "hex": "2200",
+    "payload": "heartbeatAck",
+    "valid": true
+  },
+  {
+    "name": "known payload with unknown field",
+    "hex": "2200fa0700",
+    "payload": "heartbeatAck",
+    "unknownTag": 127,
+    "valid": true
+  },
+  {
+    "name": "known event with unknown field",
+    "hex": "2a630a1a303141525a334e44454b54535634525246465136394735464131120608c08df6d7062a3a0a1a303141525a334e44454b54535634525246465136394735464132121a303141525a334e44454b545356345252464651363947354641331802fa0700",
+    "payload": "serverEvent",
+    "event": "messageDeleted",
+    "unknownTag": 127,
+    "valid": true
+  },
+  {
+    "name": "unknown payload",
+    "hex": "fa0700",
+    "payload": "",
+    "unknownTag": 127,
+    "valid": false
+  },
+  {
+    "name": "unknown event",
+    "hex": "2a270a1a303141525a334e44454b54535634525246465136394735464131120608c08df6d706fa0700",
+    "payload": "serverEvent",
+    "unknownTag": 127,
+    "valid": false
+  },
+  {
+    "name": "missing event without unknown fields",
+    "hex": "2a240a1a303141525a334e44454b54535634525246465136394735464131120608c08df6d706",
+    "payload": "serverEvent",
+    "valid": false
+  },
+  {
+    "name": "empty envelope",
+    "hex": "",
+    "payload": "",
+    "valid": false
+  },
+  {
+    "name": "truncated envelope",
+    "hex": "0a020a",
+    "malformed": true
+  }
+]

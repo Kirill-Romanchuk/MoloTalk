@@ -1,53 +1,126 @@
 package rpc_test
 
 import (
+	"bytes"
+	"encoding/hex"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"testing"
 	"time"
 
 	"buf.build/go/protovalidate"
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
 	molotalkv1 "github.com/MoloTeam/MoloTalk/backend/gen/molotalk/v1"
 )
 
-func envelope(payload *molotalkv1.GatewayEnvelope) *molotalkv1.GatewayEnvelope {
-	return payload
-}
-
-func TestGatewayEnvelopeRequiresOneof(t *testing.T) {
+func TestGatewayEnvelopeFixtures(t *testing.T) {
 	t.Parallel()
 
-	empty := &molotalkv1.GatewayEnvelope{}
-	if err := protovalidate.Validate(empty); err == nil {
-		t.Fatal("empty envelope is accepted")
-	}
-
-	identify := &molotalkv1.GatewayEnvelope{
-		Payload: &molotalkv1.GatewayEnvelope_Identify{Identify: &molotalkv1.Identify{Token: "token"}},
-	}
-	if err := protovalidate.Validate(identify); err != nil {
-		t.Fatalf("identify envelope is rejected: %v", err)
-	}
-}
-
-func TestGatewayEnvelopeRoundTripKeepsCase(t *testing.T) {
-	t.Parallel()
-
-	envelope := &molotalkv1.GatewayEnvelope{
-		Payload: &molotalkv1.GatewayEnvelope_HeartbeatAck{HeartbeatAck: &molotalkv1.HeartbeatAck{}},
-	}
-
-	encoded, err := proto.Marshal(envelope)
+	data, err := os.ReadFile(filepath.Join("testdata", "gateway-envelope-cases.json"))
 	if err != nil {
-		t.Fatalf("marshal: %v", err)
+		t.Fatalf("read fixtures: %v", err)
 	}
-	decoded := &molotalkv1.GatewayEnvelope{}
-	if err := proto.Unmarshal(encoded, decoded); err != nil {
-		t.Fatalf("unmarshal: %v", err)
+	var fixtures []struct {
+		Name       string `json:"name"`
+		Hex        string `json:"hex"`
+		Payload    string `json:"payload"`
+		Event      string `json:"event"`
+		UnknownTag int    `json:"unknownTag"`
+		Valid      bool   `json:"valid"`
+		Malformed  bool   `json:"malformed"`
 	}
-	if _, ok := decoded.Payload.(*molotalkv1.GatewayEnvelope_HeartbeatAck); !ok {
-		t.Fatalf("payload case = %T, want heartbeat ack", decoded.Payload)
+	if err := json.Unmarshal(data, &fixtures); err != nil {
+		t.Fatalf("decode fixtures: %v", err)
+	}
+	for _, fixture := range fixtures {
+		t.Run(fixture.Name, func(t *testing.T) {
+			wire, err := hex.DecodeString(fixture.Hex)
+			if err != nil {
+				t.Fatalf("decode hex fixture: %v", err)
+			}
+			var envelope molotalkv1.GatewayEnvelope
+			err = proto.Unmarshal(wire, &envelope)
+			if fixture.Malformed {
+				if err == nil {
+					t.Fatal("truncated frame was decoded successfully")
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("decode frame: %v", err)
+			}
+
+			message := envelope.ProtoReflect()
+			var payload string
+			if field := message.WhichOneof(message.Descriptor().Oneofs().ByName("payload")); field != nil {
+				payload = field.JSONName()
+			}
+			if payload != fixture.Payload {
+				t.Fatalf("payload = %q, want %q", payload, fixture.Payload)
+			}
+			if identify := envelope.GetIdentify(); identify != nil && identify.GetToken() != "token" {
+				t.Fatalf("Identify token = %q, want fixture token", identify.GetToken())
+			}
+
+			unknown := message.GetUnknown()
+			if event := envelope.GetServerEvent(); event != nil {
+				reflected := event.ProtoReflect()
+				var eventCase string
+				if field := reflected.WhichOneof(reflected.Descriptor().Oneofs().ByName("event")); field != nil {
+					eventCase = field.JSONName()
+				}
+				if eventCase != fixture.Event {
+					t.Fatalf("event = %q, want %q", eventCase, fixture.Event)
+				}
+				if event.GetEventId() != "01ARZ3NDEKTSV4RRFFQ69G5FA1" || event.GetOccurredAt().GetSeconds() != 1795000000 {
+					t.Fatal("event metadata differs from the fixture")
+				}
+				if deleted := event.GetMessageDeleted(); deleted != nil && deleted.GetRevision() != 2 {
+					t.Fatalf("deleted message revision = %d, want 2", deleted.GetRevision())
+				}
+				unknown = reflected.GetUnknown()
+			}
+			if fixture.UnknownTag == 0 {
+				if len(unknown) != 0 {
+					t.Fatalf("unexpected unknown fields: %x", unknown)
+				}
+			} else {
+				tag, kind, _ := protowire.ConsumeTag(unknown)
+				if tag != protowire.Number(fixture.UnknownTag) || kind != protowire.BytesType {
+					t.Fatalf("unknown field tag = %d (%v), want %d (bytes)", tag, kind, fixture.UnknownTag)
+				}
+			}
+			if err := protovalidate.Validate(&envelope); (err == nil) != fixture.Valid {
+				t.Fatalf("validation error = %v, want valid = %v", err, fixture.Valid)
+			}
+
+			// Build simple fixtures through the Go API. Round-trip frames with extensions.
+			messageToEncode := &envelope
+			if fixture.UnknownTag == 0 {
+				switch fixture.Payload {
+				case "identify":
+					messageToEncode = &molotalkv1.GatewayEnvelope{
+						Payload: &molotalkv1.GatewayEnvelope_Identify{Identify: &molotalkv1.Identify{Token: "token"}},
+					}
+				case "heartbeat":
+					messageToEncode = &molotalkv1.GatewayEnvelope{
+						Payload: &molotalkv1.GatewayEnvelope_Heartbeat{Heartbeat: &molotalkv1.Heartbeat{}},
+					}
+				case "heartbeatAck":
+					messageToEncode = &molotalkv1.GatewayEnvelope{
+						Payload: &molotalkv1.GatewayEnvelope_HeartbeatAck{HeartbeatAck: &molotalkv1.HeartbeatAck{}},
+					}
+				}
+			}
+			encoded, err := proto.Marshal(messageToEncode)
+			if err != nil || !bytes.Equal(encoded, wire) {
+				t.Fatalf("encode frame = %x, %v; want %x", encoded, err, wire)
+			}
+		})
 	}
 }
 
@@ -86,17 +159,6 @@ func TestServerEventRequiresExactlyOneEvent(t *testing.T) {
 	}}
 	if err := protovalidate.Validate(created); err != nil {
 		t.Fatalf("message created event is rejected: %v", err)
-	}
-
-	// Неизвестный номер enum отвергается defined_only.
-	unknown := base()
-	unknown.Event = &molotalkv1.ServerEvent_MessageDeleted{MessageDeleted: &molotalkv1.MessageDeleted{
-		ChatId:    "01ARZ3NDEKTSV4RRFFQ69G5FA2",
-		MessageId: "01ARZ3NDEKTSV4RRFFQ69G5FA3",
-		Revision:  1,
-	}}
-	if err := protovalidate.Validate(unknown); err != nil {
-		t.Fatalf("valid event rejected: %v", err)
 	}
 }
 

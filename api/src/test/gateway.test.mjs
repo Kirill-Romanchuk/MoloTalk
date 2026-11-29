@@ -14,12 +14,16 @@ import {
   ServerEventSchema,
 } from "../gen/molotalk/v1/gateway_pb.ts";
 
-// Байты, снятые с Go: GatewayEnvelope{identify{token:"token"}}.
-const goIdentifyHex = "0a070a05746f6b656e";
+function readFixture(name) {
+  return fs.readFileSync(path.resolve(import.meta.dirname, "../../testdata", name), "utf8").trim();
+}
 
-const fixture = fs
-  .readFileSync(path.resolve(import.meta.dirname, "../../testdata/gateway-server-event.b64"), "utf8")
-  .trim();
+const fixture = readFixture("gateway-server-event.b64");
+// gobco runs Go tests from a copy of the backend module, so the shared envelope fixture lives there.
+const envelopeFixtures = JSON.parse(fs.readFileSync(
+  new URL("../../../backend/internal/platform/rpc/testdata/gateway-envelope-cases.json", import.meta.url),
+  "utf8",
+));
 
 function sampleEvent() {
   return create(ServerEventSchema, {
@@ -36,30 +40,68 @@ function sampleEvent() {
   });
 }
 
-test("TypeScript decodes the frame produced by Go", () => {
-  const bytes = Uint8Array.from(Buffer.from(goIdentifyHex, "hex"));
-  const envelope = fromBinary(GatewayEnvelopeSchema, bytes);
+test("TypeScript decodes and encodes the shared Go Gateway envelopes", async (t) => {
+  const payloads = {
+    identify: { case: "identify", value: { token: "token" } },
+    heartbeat: { case: "heartbeat", value: {} },
+    heartbeatAck: { case: "heartbeatAck", value: {} },
+  };
 
-  assert.equal(envelope.payload.case, "identify");
-  assert.equal(envelope.payload.value.token, "token");
+  for (const fixture of envelopeFixtures) {
+    await t.test(fixture.name, () => {
+      const bytes = Uint8Array.from(Buffer.from(fixture.hex, "hex"));
+      if (fixture.malformed) {
+        assert.throws(() => fromBinary(GatewayEnvelopeSchema, bytes));
+        return;
+      }
+
+      const decoded = fromBinary(GatewayEnvelopeSchema, bytes);
+      assert.equal(decoded.payload.case, fixture.payload || undefined);
+      const expectedPayload = payloads[fixture.payload];
+      if (expectedPayload) {
+        assert.deepEqual(decoded.payload, create(GatewayEnvelopeSchema, { payload: expectedPayload }).payload);
+      }
+
+      const event = decoded.payload.case === "serverEvent" ? decoded.payload.value : undefined;
+      if (event) {
+        assert.equal(event.event.case, fixture.event);
+        assert.equal(event.eventId, "01ARZ3NDEKTSV4RRFFQ69G5FA1");
+        assert.equal(event.occurredAt.seconds, 1795000000n);
+        if (event.event.case === "messageDeleted") {
+          assert.equal(event.event.value.revision, 2);
+        }
+      }
+      const unknown = (event ?? decoded).$unknown ?? [];
+      assert.deepEqual(unknown.map((field) => field.no), fixture.unknownTag ? [fixture.unknownTag] : []);
+      const outbound = expectedPayload && !fixture.unknownTag
+        ? create(GatewayEnvelopeSchema, { payload: expectedPayload })
+        : decoded;
+      assert.deepEqual(toBinary(GatewayEnvelopeSchema, outbound), bytes);
+    });
+  }
 });
 
-test("TypeScript encodes a frame the same way Go does", () => {
-  const envelope = create(GatewayEnvelopeSchema, {
-    payload: { case: "heartbeat", value: {} },
-  });
-
-  const bytes = toBinary(GatewayEnvelopeSchema, envelope);
-  // heartbeat — поле 3 оболочки, пустое сообщение: тег 0x1a и длина 0.
-  assert.deepEqual(Array.from(bytes), [0x1a, 0x00]);
-
+test("TypeScript decodes the Ready envelope produced by Go", () => {
+  const bytes = Uint8Array.from(Buffer.from(readFixture("gateway-server-ready.b64"), "base64"));
   const decoded = fromBinary(GatewayEnvelopeSchema, bytes);
-  assert.equal(decoded.payload.case, "heartbeat");
+  assert.equal(decoded.payload.case, "ready");
+  assert.equal(decoded.payload.value.userId, "01ARZ3NDEKTSV4RRFFQ69G5FA1");
+  assert.deepEqual(decoded.payload.value.chatIds, ["01ARZ3NDEKTSV4RRFFQ69G5FA4", "01ARZ3NDEKTSV4RRFFQ69G5FA5"]);
+  assert.equal(decoded.payload.value.readStates.length, 1);
+  assert.equal(decoded.payload.value.readStates[0].chatId, decoded.payload.value.chatIds[0]);
+  assert.equal(decoded.payload.value.readStates[0].lastReadMessageId, "01ARZ3NDEKTSV4RRFFQ69G5FA2");
+  assert.equal(decoded.payload.value.readStates[0].unreadCount, 3);
+  assert.deepEqual(toBinary(GatewayEnvelopeSchema, decoded), bytes);
 });
 
 test("TypeScript frame matches the fixture that Go decodes", () => {
-  const encoded = Buffer.from(toBinary(ServerEventSchema, sampleEvent())).toString("base64");
-  assert.equal(encoded, fixture);
+  const event = sampleEvent();
+  const expected = Buffer.from(fixture, "base64");
+  const frame = create(GatewayEnvelopeSchema, { payload: { case: "serverEvent", value: event } });
+  // Поле 5 и однобайтовая длина фиксированного payload.
+  assert.ok(expected.length < 128);
+  assert.deepEqual(Buffer.from(toBinary(GatewayEnvelopeSchema, frame)),
+    Buffer.concat([Buffer.from([0x2a, expected.length]), expected]));
 });
 
 test("ServerEvent keeps exactly one event", () => {
@@ -82,4 +124,14 @@ test("ReceiptUpdated carries either summary or personal receipt", () => {
   assert.ok(decoded.receiptSummary);
   assert.equal(decoded.receiptSummary.readCount, 1);
   assert.equal(decoded.receipt, undefined);
+
+  const personal = create(ReceiptUpdatedSchema, {
+    chatId: summary.chatId,
+    messageId: summary.messageId,
+    receipt: { messageId: summary.messageId, userId: "01ARZ3NDEKTSV4RRFFQ69G5FA3" },
+  });
+  const decodedPersonal = fromBinary(ReceiptUpdatedSchema, toBinary(ReceiptUpdatedSchema, personal));
+  assert.equal(decodedPersonal.receiptSummary, undefined);
+  assert.equal(decodedPersonal.receipt.userId, personal.receipt.userId);
+  assert.equal(decodedPersonal.receipt.messageId, personal.messageId);
 });

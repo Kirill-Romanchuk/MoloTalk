@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/encoding/protowire"
 	"google.golang.org/protobuf/proto"
 
 	molotalkv1 "github.com/MoloTeam/MoloTalk/backend/gen/molotalk/v1"
@@ -26,9 +27,14 @@ func TestGoDecodesTypeScriptFrame(t *testing.T) {
 		t.Fatalf("decode base64: %v", err)
 	}
 
-	event := &molotalkv1.ServerEvent{}
-	if err := proto.Unmarshal(payload, event); err != nil {
-		t.Fatalf("unmarshal event: %v", err)
+	wire := protowire.AppendBytes(protowire.AppendTag(nil, 5, protowire.BytesType), payload)
+	var envelope molotalkv1.GatewayEnvelope
+	if err := proto.Unmarshal(wire, &envelope); err != nil {
+		t.Fatalf("unmarshal event envelope: %v", err)
+	}
+	event := envelope.GetServerEvent()
+	if event == nil {
+		t.Fatalf("envelope payload = %T, want server event", envelope.Payload)
 	}
 
 	if event.GetEventId() != "01ARZ3NDEKTSV4RRFFQ69G5FA1" {

@@ -10,7 +10,7 @@ import (
 	"testing"
 
 	"buf.build/go/protovalidate"
-		"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/proto"
 
 	molotalkv1 "github.com/MoloTeam/MoloTalk/backend/gen/molotalk/v1"
 	"github.com/MoloTeam/MoloTalk/backend/gen/molotalk/v1/molotalkv1connect"
@@ -21,7 +21,7 @@ func TestFieldBoundaries(t *testing.T) {
 	t.Parallel()
 
 	const ulid = "01ARZ3NDEKTSV4RRFFQ69G5FA1"
-	text := func(length int) string { return strings.Repeat("ж", length) }
+	text := func(length int) string { return strings.Repeat("😀", length) }
 
 	checks := []struct {
 		name    string
@@ -40,8 +40,8 @@ func TestFieldBoundaries(t *testing.T) {
 		{"identifier cyrillic lowercase", true, &molotalkv1.RegisterRequest{Identifier: "алиса", DisplayName: "A", Password: "secret1"}},
 		{"password 5", false, &molotalkv1.RegisterRequest{Identifier: "alice", DisplayName: "A", Password: "12345"}},
 		{"password 6", true, &molotalkv1.RegisterRequest{Identifier: "alice", DisplayName: "A", Password: "123456"}},
-		{"text 4096 multibyte", true, &molotalkv1.SendMessageRequest{ChatId: ulid, ClientMessageId: ulid, Text: pointer(text(4096))}},
-		{"text 4097 multibyte", false, &molotalkv1.SendMessageRequest{ChatId: ulid, ClientMessageId: ulid, Text: pointer(text(4097))}},
+		{"text 4096 outside BMP", true, &molotalkv1.SendMessageRequest{ChatId: ulid, ClientMessageId: ulid, Text: pointer(text(4096))}},
+		{"text 4097 outside BMP", false, &molotalkv1.SendMessageRequest{ChatId: ulid, ClientMessageId: ulid, Text: pointer(text(4097))}},
 		{"limit 0", false, &molotalkv1.GetMessagesRequest{ChatId: ulid, Limit: pointer(int32(0))}},
 		{"limit 101", false, &molotalkv1.GetMessagesRequest{ChatId: ulid, Limit: pointer(int32(101))}},
 		{"limit absent", true, &molotalkv1.GetMessagesRequest{ChatId: ulid, Mode: pointer(molotalkv1.MessageQueryMode_MESSAGE_QUERY_MODE_LATEST)}},
