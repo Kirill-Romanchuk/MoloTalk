@@ -67,7 +67,6 @@ function LoginRoute() {
 
 function ChatScreen() {
   const { chatId } = useParams<{ chatId: string }>();
-  const actions = useAppActions();
   const dialogActions = useDialogActions();
   const { dialogCard, dialogVersion } = useAppState();
   const selected = dialogCard.chat?.id === chatId ? dialogCard.chat : null;
@@ -75,12 +74,6 @@ function ChatScreen() {
   useEffect(() => {
     if (chatId) void dialogActions.loadDialog(chatId);
   }, [chatId, dialogActions, dialogVersion]);
-
-  useEffect(() => {
-    if (!selected) return;
-    actions.startRealtime();
-    return () => actions.stopRealtime();
-  }, [actions, selected]);
 
   return (
     <div className="chat-screen">

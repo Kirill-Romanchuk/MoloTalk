@@ -79,6 +79,17 @@ openssl rand -out deploy/data/chat-cursor.key 32
 
 Chat проверяет подпись токенов открытым ключом из `CHAT_JWT_VERIFY_KEY_PATH` и подписывает курсоры списка отдельным ключом из `CHAT_CURSOR_KEY_PATH`. Если ключ подписи Auth уже создан, выполните две последние команды. Сохраняйте ключ курсоров между перезапусками, чтобы выданные курсоры продолжали работать.
 
+### Живой канал Gateway
+
+После создания ключей Auth и Chat сгенерируйте локальные сертификаты mTLS и запустите Compose с конфигурацией для Gateway.
+
+```bash
+bash deploy/generate-gateway-certs.sh
+docker compose --project-directory . --env-file .env.example -f deploy/docker-compose.yml -f deploy/gateway.compose.yml up --build --wait
+```
+
+Gateway открывает внешний маршрут `/ws` через Caddy и обращается к Auth и Chat по внутреннему mTLS. При изменении внешнего HTTPS-порта укажите точный origin, например `GATEWAY_ALLOWED_ORIGINS=https://localhost:8443`. Генератор рассчитан на локальную среду и кладёт ключи в каталог с ограниченным доступом. Для других окружений используйте собственные сертификаты с сервисными идентификаторами из [описания внутреннего RPC](docs/internal-rpc.md).
+
 ### Запуск окружения
 
 Каноническая команда выполняется из корня репозитория:

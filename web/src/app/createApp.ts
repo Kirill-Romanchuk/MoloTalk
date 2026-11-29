@@ -8,7 +8,7 @@ import { createConnectApi } from "../sync/connectApi";
 import { createDialogActions, type DialogActions } from "../sync/dialogActions";
 import { createDialogApi } from "../sync/dialogApi";
 import { createGatewaySocket } from "../sync/gatewaySocket";
-import type { ApiPort, DialogApi, DialogSession, SocketPort } from "../sync/ports";
+import type { ApiPort, DialogApi, DialogSession, GatewaySession, SocketPort } from "../sync/ports";
 
 export interface AppInstance {
   store: Store;
@@ -35,17 +35,30 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
     : createConnectTransport({ baseUrl: window.location.origin });
   const api = options.api ?? createConnectApi({ transport });
   const socket = options.socket ?? createGatewaySocket();
-  const realtime = createActions({ store, socket });
+  const environment = options.session ?? createBrowserSession();
   const dialogApi = options.dialogApi ?? createDialogApi({
     transport,
     session: (): Promise<DialogSession | null> => session.dialogSession(),
   });
   const dialogActions = createDialogActions(store, dialogApi);
+  const realtime = createActions({
+    store,
+    socket,
+    now: environment.now,
+    session: (rejectedAccess): Promise<GatewaySession | null> => session.gatewaySession(rejectedAccess),
+    revoke: (id): Promise<void> => session.revokeGatewaySession(id),
+    reconcile: () => {
+      void dialogActions.loadDialogs();
+      const { selectedChatId } = store.getState();
+      if (selectedChatId) void dialogActions.loadDialog(selectedChatId);
+    },
+  });
   const session = createAuthSession({
-    ...(options.session ?? createBrowserSession()),
+    ...environment,
     api,
     store,
     stopRealtime: realtime.stopRealtime,
+    startRealtime: realtime.startRealtime,
     clearDialogs: dialogActions.resetDialogs,
   });
 

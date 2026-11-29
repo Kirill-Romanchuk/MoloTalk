@@ -1,148 +1,160 @@
 import { create } from "@bufbuild/protobuf";
 import { ReadySchema, ServerEventSchema, MessageDeletedSchema } from "@api/molotalk/v1/gateway_pb";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { createApp } from "../app/createApp";
-import type { ServerFrame, SocketHandlers, SocketPort } from "./ports";
-import { authApi, ready, sharedSession, testProfile } from "./test/authFixtures";
+import { createApp, type CreateAppOptions } from "../app/createApp";
+import type { ClientFrame, ServerFrame, SocketHandlers, SocketPort } from "./ports";
+import { authApi, ready, sharedSession, testProfile, testTime, testTokens } from "./test/authFixtures";
 
 class FakeSocket implements SocketPort {
-  handlers: SocketHandlers | undefined;
+  handlers?: SocketHandlers;
+  connects = 0;
   unsubscribed = 0;
+  send = vi.fn<(frame: ClientFrame) => void>();
 
   connect(handlers: SocketHandlers) {
+    this.connects += 1;
     this.handlers = handlers;
     return () => {
       this.unsubscribed += 1;
       this.handlers = undefined;
     };
   }
-
-  frame(frame: ServerFrame) {
-    this.handlers?.onFrame(frame);
-  }
-
-  open() {
-    this.handlers?.onOpen?.();
-  }
-
-  close(code = 4001, reason = "replaced") {
-    this.handlers?.onClose?.(code, reason);
-  }
-
-  fail() {
-    this.handlers?.onError?.(new Error("socket failed"));
-  }
 }
 
 function readyFrame(): ServerFrame {
-  return {
-    case: "ready",
-    value: create(ReadySchema, { userId: "01ARZ3NDEKTSV4RRFFQ69G5FA1" }),
-  };
+  return { case: "ready", value: create(ReadySchema, { userId: testProfile.id }) };
 }
 
-function deletedEvent(): ServerFrame {
+function deletedEvent(revision: number, eventId = "event"): ServerFrame {
   return {
     case: "serverEvent",
     value: create(ServerEventSchema, {
-      eventId: "01ARZ3NDEKTSV4RRFFQ69G5FA1",
-      occurredAt: { seconds: 1795000000n, nanos: 0 },
-      event: {
-        case: "messageDeleted",
-        value: create(MessageDeletedSchema, {
-          chatId: "01ARZ3NDEKTSV4RRFFQ69G5FA4",
-          messageId: "01ARZ3NDEKTSV4RRFFQ69G5FA2",
-          revision: 2,
-        }),
-      },
+      eventId,
+      event: { case: "messageDeleted", value: create(MessageDeletedSchema, { messageId: "message", revision }) },
     }),
   };
 }
 
+const apps: ReturnType<typeof createApp>[] = [];
+
+function makeApp(options: CreateAppOptions = {}) {
+  const socket = new FakeSocket();
+  const listChats = vi.fn(async () => ({ chats: [] }));
+  const app = createApp({
+    api: authApi(), socket, session: sharedSession(ready()).tab(),
+    dialogApi: {
+      listChats,
+      getChat: async (id) => ({ id, title: "Chat", kind: "direct" }),
+      searchUsers: async () => [],
+      createDirectChat: async () => ({ id: "chat", title: "Chat", kind: "direct" }),
+    },
+    ...options,
+  });
+  apps.push(app);
+  return { app, socket, listChats };
+}
+
+afterEach(() => {
+  for (const app of apps.splice(0)) app.dispose();
+  vi.useRealTimers();
+});
+
 describe("actions", () => {
   it("stores a safe category when the API fails", async () => {
     let fail = false;
-    const api = authApi({
+    const { app } = makeApp({ api: authApi({
       async getMe() {
-        if (fail) {
-          throw new Error("secret from dependency");
-        }
+        if (fail) throw new Error("secret from dependency");
         return testProfile;
       },
-    });
-    const app = createApp({ api, socket: new FakeSocket(), session: sharedSession(ready()).tab() });
-
+    }) });
     await app.actions.loadProfile();
     fail = true;
     await app.actions.loadProfile();
-
     expect(app.store.getState().error).toBe("profile_request_failed");
     expect(JSON.stringify(app.store.getState())).not.toContain("secret from dependency");
   });
 
-  it("follows the socket lifecycle and applies frames", () => {
-    const socket = new FakeSocket();
-    const app = createApp({ api: authApi(), socket });
-
-    app.actions.startRealtime();
+  it("identifies one authenticated tab and reconciles on Ready and unknown variants", async () => {
+    const { app, socket, listChats } = makeApp();
+    await app.actions.loadProfile();
     expect(app.store.getState().connection).toBe("connecting");
-
-    socket.open();
+    socket.handlers?.onOpen?.();
+    expect(socket.send).toHaveBeenLastCalledWith(expect.objectContaining({
+      case: "identify", value: expect.objectContaining({ token: testTokens.accessToken }),
+    }));
     expect(app.store.getState().connection).toBe("open");
-
-    socket.frame(readyFrame());
+    expect(listChats).not.toHaveBeenCalled();
+    socket.handlers?.onFrame(readyFrame());
     expect(app.store.getState().connection).toBe("ready");
+    expect(listChats).toHaveBeenCalledTimes(1);
+    socket.handlers?.onUnknown?.();
+    expect(listChats).toHaveBeenCalledTimes(2);
 
-    socket.frame(deletedEvent());
-    expect(app.store.getState().lastEventType).toBe("messageDeleted");
-
-    socket.close(4008, "idle timeout");
-    expect(app.store.getState().connection).toBe("closed");
-
-    app.dispose();
-    expect(socket.unsubscribed).toBe(1);
+    app.actions.selectChat("chat");
+    app.actions.startRealtime();
+    expect(app.store.getState().selectedChatId).toBe("chat");
+    expect(socket.connects).toBe(1);
   });
 
-  it("drops the subscription on dispose and ignores later frames", () => {
-    const socket = new FakeSocket();
-    const app = createApp({ api: authApi(), socket });
-
-    app.actions.startRealtime();
-    socket.frame(deletedEvent());
-    app.dispose();
-
-    socket.frame({
-      case: "serverEvent",
-      value: create(ServerEventSchema, {
-        eventId: "01ARZ3NDEKTSV4RRFFQ69G5FA3",
-        occurredAt: { seconds: 1795000001n, nanos: 0 },
-        event: {
-          case: "presenceChanged",
-          value: { userId: "01ARZ3NDEKTSV4RRFFQ69G5FA4", status: 1 },
-        },
-      }),
-    });
-
+  it("discards duplicate, stale and old-connection events", async () => {
+    const { app, socket, listChats } = makeApp();
+    await app.actions.loadProfile();
+    const listener = socket.handlers;
+    listener?.onOpen?.();
+    listener?.onFrame(readyFrame());
+    listener?.onFrame(deletedEvent(2));
+    listener?.onFrame(deletedEvent(2));
+    listener?.onFrame(deletedEvent(1, "other"));
+    expect(listChats).toHaveBeenCalledTimes(2);
     expect(app.store.getState().lastEventType).toBe("messageDeleted");
+    app.dispose();
+    listener?.onFrame(deletedEvent(3, "later"));
+    expect(listChats).toHaveBeenCalledTimes(2);
     expect(app.store.getState().connection).toBe("closed");
   });
 
-  it("stores a safe category for socket failures", () => {
-    const socket = new FakeSocket();
-    const app = createApp({ api: authApi(), socket });
-
-    app.actions.startRealtime();
-    socket.fail();
-
-    expect(app.store.getState().error).toBe("socket_error");
+  it("refreshes on 4001, reconnects with backoff and clears a revoked session on 4003", async () => {
+    vi.useFakeTimers();
+    const refreshToken = vi.fn(async () => ({ ...testTokens, accessToken: "rotated" }));
+    const { app, socket } = makeApp({ api: authApi({ refreshToken }) });
+    await app.actions.loadProfile();
+    socket.handlers?.onOpen?.();
+    socket.handlers?.onClose?.(4001, "");
+    await vi.advanceTimersByTimeAsync(499);
+    expect(socket.connects).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(socket.connects).toBe(2);
+    expect(refreshToken).toHaveBeenCalledExactlyOnceWith(testTokens.refreshToken);
+    socket.handlers?.onOpen?.();
+    expect(socket.send).toHaveBeenLastCalledWith(expect.objectContaining({
+      case: "identify", value: expect.objectContaining({ token: "rotated" }),
+    }));
+    socket.handlers?.onClose?.(4003, "");
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(socket.connects).toBe(2);
+    expect(app.store.getState().session).toBe("anonymous");
   });
 
-  it("selects a chat through the action layer", () => {
-    const app = createApp({ api: authApi(), socket: new FakeSocket() });
-
-    app.actions.selectChat("01ARZ3NDEKTSV4RRFFQ69G5FA5");
-
-    expect(app.store.getState().selectedChatId).toBe("01ARZ3NDEKTSV4RRFFQ69G5FA5");
+  it("sends heartbeat and renews the same connection before expiry", async () => {
+    vi.useFakeTimers();
+    const tab = sharedSession(ready()).tab();
+    vi.setSystemTime(testTime);
+    const refreshToken = vi.fn(async () => ({ ...testTokens, accessToken: "new", accessExpiresAt: Date.now() + 60_000 }));
+    const { app, socket } = makeApp({ api: authApi({ refreshToken }), session: { ...tab, now: Date.now } });
+    await app.actions.loadProfile();
+    socket.handlers?.onOpen?.();
+    socket.handlers?.onFrame(readyFrame());
+    await vi.advanceTimersByTimeAsync(25_000);
+    expect(socket.send).toHaveBeenLastCalledWith(expect.objectContaining({ case: "heartbeat" }));
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(socket.connects).toBe(1);
+    expect(socket.send).toHaveBeenLastCalledWith(expect.objectContaining({
+      case: "identify", value: expect.objectContaining({ token: "new" }),
+    }));
+    expect(app.store.getState().connection).toBe("open");
+    socket.handlers?.onFrame(readyFrame());
+    expect(app.store.getState().connection).toBe("ready");
   });
 });

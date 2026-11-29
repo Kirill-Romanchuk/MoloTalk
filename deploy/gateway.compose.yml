@@ -1,0 +1,59 @@
+# Live Gateway on the existing local Compose environment.
+services:
+  auth:
+    environment:
+      INTERNAL_RPC_ENABLED: "true"
+      INTERNAL_RPC_ADDR: 0.0.0.0:9443
+      INTERNAL_RPC_SERVER_CERT_FILE: /run/secrets/auth_internal_cert
+      INTERNAL_RPC_SERVER_KEY_FILE: /run/secrets/auth_internal_key
+      INTERNAL_RPC_CLIENT_CA_FILE: /run/secrets/gateway_internal_ca
+    secrets:
+      - auth_internal_cert
+      - auth_internal_key
+      - gateway_internal_ca
+
+  chat:
+    environment:
+      INTERNAL_RPC_ENABLED: "true"
+      INTERNAL_RPC_ADDR: 0.0.0.0:9443
+      INTERNAL_RPC_SERVER_CERT_FILE: /run/secrets/chat_internal_cert
+      INTERNAL_RPC_SERVER_KEY_FILE: /run/secrets/chat_internal_key
+      INTERNAL_RPC_CLIENT_CA_FILE: /run/secrets/gateway_internal_ca
+    secrets:
+      - chat_internal_cert
+      - chat_internal_key
+      - gateway_internal_ca
+
+  gateway:
+    environment:
+      GATEWAY_LIVE_ENABLED: "true"
+      GATEWAY_AUTH_URL: https://auth:9443
+      GATEWAY_CHAT_URL: https://chat:9443
+      GATEWAY_NATS_URL: nats://nats:4222
+      GATEWAY_ALLOWED_ORIGINS: ${GATEWAY_ALLOWED_ORIGINS:-https://localhost}
+      GATEWAY_JWT_VERIFY_KEY_FILE: /run/secrets/chat_jwt_verify_key
+      INTERNAL_RPC_ENABLED: "true"
+      INTERNAL_RPC_CLIENT_CERT_FILE: /run/secrets/gateway_internal_cert
+      INTERNAL_RPC_CLIENT_KEY_FILE: /run/secrets/gateway_internal_key
+      INTERNAL_RPC_SERVER_CA_FILE: /run/secrets/gateway_internal_ca
+    secrets:
+      - chat_jwt_verify_key
+      - gateway_internal_ca
+      - gateway_internal_cert
+      - gateway_internal_key
+
+secrets:
+  gateway_internal_ca:
+    file: ${GATEWAY_TLS_DIR:-./deploy/data/gateway-tls}/ca.pem
+  auth_internal_cert:
+    file: ${GATEWAY_TLS_DIR:-./deploy/data/gateway-tls}/auth.pem
+  auth_internal_key:
+    file: ${GATEWAY_TLS_DIR:-./deploy/data/gateway-tls}/auth.key
+  chat_internal_cert:
+    file: ${GATEWAY_TLS_DIR:-./deploy/data/gateway-tls}/chat.pem
+  chat_internal_key:
+    file: ${GATEWAY_TLS_DIR:-./deploy/data/gateway-tls}/chat.key
+  gateway_internal_cert:
+    file: ${GATEWAY_TLS_DIR:-./deploy/data/gateway-tls}/gateway.pem
+  gateway_internal_key:
+    file: ${GATEWAY_TLS_DIR:-./deploy/data/gateway-tls}/gateway.key

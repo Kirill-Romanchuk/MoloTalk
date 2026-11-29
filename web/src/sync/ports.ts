@@ -36,6 +36,11 @@ export interface DialogSession {
   accessToken: string;
 }
 
+export interface GatewaySession extends DialogSession {
+  id: string;
+  expiresAt: number;
+}
+
 export interface DialogPage {
   chats: ChatSummary[];
   nextCursor?: string;
@@ -59,6 +64,7 @@ export type ServerFrame = Extract<
 export interface SocketHandlers {
   onFrame(frame: ServerFrame): void;
   onOpen?(): void;
+  onUnknown?(): void;
   onClose?(code: number, reason: string): void;
   onError?(error: Error): void;
 }

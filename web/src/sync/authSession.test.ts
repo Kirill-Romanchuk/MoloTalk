@@ -8,6 +8,7 @@ import { createStore } from "../state/store";
 
 const rotated = { ...testTokens, accessToken: "access-rotated", refreshToken: "refresh-rotated" };
 const expiredAccess = { ...testTokens, accessExpiresAt: testTime };
+const socket = { connect: () => () => {} };
 const credentials = { identifier: "alice", password: "App#123" };
 
 describe("browser auth session", () => {
@@ -34,8 +35,8 @@ describe("browser auth session", () => {
     const storage = sharedSession(ready());
     const getMe = vi.fn(async () => testProfile);
     const api = authApi({ getMe });
-    const one = createApp({ api, session: storage.tab() });
-    const two = createApp({ api, session: storage.tab() });
+    const one = createApp({ socket, api, session: storage.tab() });
+    const two = createApp({ socket, api, session: storage.tab() });
     one.start();
     two.start();
     await vi.waitFor(() => expect(two.store.getState().session).toBe("authenticated"));
@@ -59,7 +60,7 @@ describe("browser auth session", () => {
     vi.spyOn(noLock.lock, "run").mockRejectedValue(new Error("private browser data"));
 
     for (const session of [noStorage, noLock]) {
-      const app = createApp({ api, session });
+      const app = createApp({ socket, api, session });
       await app.actions.loadProfile();
       expect(app.store.getState()).toMatchObject({ session: "anonymous", sessionNotice: "session_unavailable" });
       expect(JSON.stringify(app.store.getState())).not.toContain("private browser data");
@@ -73,8 +74,8 @@ describe("browser auth session", () => {
     const refreshToken = vi.fn(() => result.promise);
     const getMe = vi.fn(async () => testProfile);
     const api = authApi({ refreshToken, getMe });
-    const one = createApp({ api, session: storage.tab() });
-    const two = createApp({ api, session: storage.tab() });
+    const one = createApp({ socket, api, session: storage.tab() });
+    const two = createApp({ socket, api, session: storage.tab() });
     one.start();
     two.start();
 
@@ -102,8 +103,8 @@ describe("browser auth session", () => {
       throw new AuthError(outcome === "revoked" ? "unauthenticated" : "unavailable");
     });
     const api = authApi({ refreshToken });
-    const one = createApp({ api, session: storage.tab() });
-    const two = createApp({ api, session: storage.tab() });
+    const one = createApp({ socket, api, session: storage.tab() });
+    const two = createApp({ socket, api, session: storage.tab() });
 
     await Promise.all([one.actions.loadProfile(), two.actions.loadProfile()]);
 
@@ -122,7 +123,7 @@ describe("browser auth session", () => {
       return testProfile;
     });
     const refreshToken = vi.fn(async () => rotated);
-    const app = createApp({ api: authApi({ getMe, refreshToken }), session: storage.tab() });
+    const app = createApp({ socket, api: authApi({ getMe, refreshToken }), session: storage.tab() });
 
     await app.actions.loadProfile();
 
@@ -137,7 +138,7 @@ describe("browser auth session", () => {
     let time = testTime;
     const refreshToken = vi.fn(async () => ({ ...rotated, accessExpiresAt: time + 60_000 }));
     const logout = vi.fn(async () => {}).mockRejectedValueOnce(new AuthError("unavailable"));
-    const app = createApp({ api: authApi({ refreshToken, logout }), session: { ...tab, now: () => time } });
+    const app = createApp({ socket, api: authApi({ refreshToken, logout }), session: { ...tab, now: () => time } });
     await app.actions.loadProfile();
     time = testTokens.accessExpiresAt;
 
@@ -159,8 +160,8 @@ describe("browser auth session", () => {
     const refreshToken = vi.fn(() => refresh.promise);
     const logout = vi.fn(async () => {});
     const api = authApi({ refreshToken, logout });
-    const one = createApp({ api, session: { ...storage.tab(), now: () => time } });
-    const two = createApp({ api, session: { ...storage.tab(), now: () => time } });
+    const one = createApp({ socket, api, session: { ...storage.tab(), now: () => time } });
+    const two = createApp({ socket, api, session: { ...storage.tab(), now: () => time } });
     one.start();
     two.start();
     await vi.waitFor(() => expect(two.store.getState().session).toBe("authenticated"));
@@ -188,8 +189,8 @@ describe("browser auth session", () => {
     const login = vi.fn(async () => nextTokens);
     const logout = vi.fn(async () => {});
     const api = authApi({ getMe, login, logout });
-    const one = createApp({ api, session: storage.tab() });
-    const two = createApp({ api, session: storage.tab() });
+    const one = createApp({ socket, api, session: storage.tab() });
+    const two = createApp({ socket, api, session: storage.tab() });
     one.start();
     two.start();
     await vi.waitFor(() => expect(two.store.getState().session).toBe("authenticated"));

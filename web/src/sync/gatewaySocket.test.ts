@@ -110,7 +110,7 @@ function event(): ServerEvent {
 
 function setup(ignoreBinaryType = false) {
   const socket = new FakeSocket(ignoreBinaryType);
-  const handlers: SocketHandlers = { onFrame: vi.fn(), onError: vi.fn() };
+  const handlers: SocketHandlers = { onFrame: vi.fn(), onUnknown: vi.fn(), onError: vi.fn() };
   const port = createGatewaySocket({
     origin: "https://example.test",
     createSocket: () => socket,
@@ -183,6 +183,22 @@ describe("gatewaySocket", () => {
 
     expect(handlers.onFrame).not.toHaveBeenCalled();
     expect(handlers.onError).toHaveBeenCalledWith(expect.objectContaining({ message: "gateway frame has no payload" }));
+  });
+
+  it("distinguishes a future variant from an extra field in a known frame", () => {
+    const { socket, handlers } = setup();
+    const unknown = [0x62, 0x00];
+    const known = bytes({ case: "heartbeatAck", value: create(HeartbeatAckSchema, {}) });
+    const future = create(ServerEventSchema, {});
+    future.$unknown = [{ no: 15, wireType: 2, data: Uint8Array.of(0) }];
+
+    socket.deliverFrame(Uint8Array.from(unknown));
+    socket.deliverFrame(bytes({ case: "serverEvent", value: future }));
+    socket.deliverFrame(Uint8Array.from([...known, ...unknown]));
+
+    expect(handlers.onUnknown).toHaveBeenCalledTimes(2);
+    expect(handlers.onFrame).toHaveBeenCalledTimes(1);
+    expect(handlers.onError).not.toHaveBeenCalled();
   });
 
   it("does not deliver a corrupted frame", () => {

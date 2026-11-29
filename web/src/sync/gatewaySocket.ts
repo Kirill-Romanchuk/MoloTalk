@@ -50,20 +50,29 @@ export function createGatewaySocket(options: GatewaySocketOptions = {}): SocketP
           return;
         }
 
-        let payload;
+        let envelope;
         try {
-          payload = fromBinary(GatewayEnvelopeSchema, new Uint8Array(data)).payload;
+          envelope = fromBinary(GatewayEnvelopeSchema, new Uint8Array(data));
         } catch (error) {
           // Повреждённый кадр не доставляется как кадр.
           handlers.onError?.(error instanceof Error ? error : new Error("invalid gateway frame"));
           return;
         }
 
+        const { payload } = envelope;
         switch (payload.case) {
           case "ready":
           case "heartbeatAck":
-          case "serverEvent":
             handlers.onFrame(payload);
+            return;
+          case "serverEvent":
+            if (payload.value.event.case) {
+              handlers.onFrame(payload);
+            } else if (payload.value.$unknown?.length) {
+              handlers.onUnknown?.();
+            } else {
+              handlers.onError?.(new Error("gateway event has no payload"));
+            }
             return;
           case "identify":
           case "heartbeat":
@@ -71,13 +80,15 @@ export function createGatewaySocket(options: GatewaySocketOptions = {}): SocketP
             handlers.onError?.(new Error(`unexpected ${payload.case} frame from server`));
             return;
           default:
-            handlers.onError?.(new Error("gateway frame has no payload"));
+            if (envelope.$unknown?.length) {
+              handlers.onUnknown?.();
+            } else {
+              handlers.onError?.(new Error("gateway frame has no payload"));
+            }
         }
       };
 
       const onClose = (event: Event) => {
-        // Код и причина передаются без интерпретации: политика переподключения
-        // вне этой карточки.
         const closeEvent = event as CloseEvent;
         handlers.onClose?.(closeEvent.code, closeEvent.reason);
         if (socket === current) {
