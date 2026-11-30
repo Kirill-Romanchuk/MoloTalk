@@ -55,6 +55,132 @@ function enter(label: string, value: string) {
 afterEach(cleanup);
 
 describe("routes", () => {
+  it("edits a Unicode profile name, preserves a dirty field and blocks duplicate submissions", async () => {
+    let remote = { ...testProfile, username: "alice" };
+    const completion = deferred<typeof remote>();
+    const updateProfile = vi.fn(() => completion.promise);
+    const app = renderAt("/profile", {
+      session: sharedSession(ready()).tab(),
+      api: authApi({ updateProfile, getMe: async () => remote }),
+    });
+    const form = await screen.findByRole("form", { name: "Изменение имени" });
+    const field = within(form).getByLabelText<HTMLInputElement>("Отображаемое имя");
+    const button = within(form).getByRole<HTMLButtonElement>("button", { name: "Сохранить имя" });
+    for (const value of ["", "\u2003\u00a0", "🙂".repeat(65)]) {
+      fireEvent.change(field, { target: { value } });
+      fireEvent.submit(form);
+      const error = within(form).getByRole("alert");
+      expect(field.getAttribute("aria-describedby")).toBe(error.id);
+      expect(updateProfile).not.toHaveBeenCalled();
+    }
+
+    fireEvent.change(field, { target: { value: "Я" } });
+    remote = { ...remote, displayName: "From another session" };
+    await act(async () => app.actions.loadProfile());
+    expect(field.value).toBe("Я");
+    fireEvent.click(button);
+    fireEvent.submit(form);
+    await vi.waitFor(() => expect(updateProfile).toHaveBeenCalledExactlyOnceWith(testTokens.accessToken, "Я"));
+    expect(button.disabled).toBe(true);
+    await act(async () => completion.resolve(remote = { ...remote, displayName: "Я" }));
+    expect(within(form).getByRole("status").textContent).toBe("Имя сохранено.");
+    expect(app.store.getState().profile).toEqual(remote);
+
+    updateProfile.mockResolvedValueOnce(remote = { ...remote, displayName: "🙂".repeat(64) });
+    fireEvent.change(field, { target: { value: remote.displayName } });
+    fireEvent.click(button);
+    await vi.waitFor(() => expect(app.store.getState().profile).toEqual(remote));
+    expect(updateProfile).toHaveBeenLastCalledWith(testTokens.accessToken, remote.displayName);
+    expect(screen.getByText(/@alice/)).toBeDefined();
+  });
+
+  it("keeps the previous profile if sending a name fails", async () => {
+    const app = renderAt("/profile", {
+      session: sharedSession(ready()).tab(),
+      api: authApi({ updateProfile: async () => { throw new Error("sensitive upstream message"); } }),
+    });
+    const form = await screen.findByRole("form", { name: "Изменение имени" });
+    enter("Отображаемое имя", "New name");
+    fireEvent.submit(form);
+    expect((await within(form).findByRole("alert")).textContent).toBe("Не удалось сохранить имя. Попробуйте ещё раз.");
+    expect(app.store.getState().profile).toEqual(testProfile);
+  });
+
+  it("renames a visible author without moving a manually scrolled history", async () => {
+    let authorName = "Previous author";
+    const app = renderAt(`/chats/${chatId}`, {
+      session: sharedSession(ready()).tab(),
+      messageApi: {
+        read: async () => ({ messages: [{
+          id: "history-row", chatId, clientId: "history-row", authorId: "other", authorName,
+          revision: 1, text: "Existing text", deleted: false, createdAt: 10,
+        }] }),
+        send: async () => { throw new Error("unexpected send"); },
+        edit: async () => { throw new Error("unexpected edit"); },
+        remove: async () => { throw new Error("unexpected remove"); },
+      },
+    });
+    const author = await screen.findByText("Previous author");
+    const viewport = author.closest<HTMLElement>(".message-scroll");
+    expect(viewport).not.toBeNull();
+    if (!viewport) throw new Error("History viewport is missing");
+    Object.defineProperties(viewport, {
+      clientHeight: { value: 160 },
+      scrollHeight: { value: 600 },
+    });
+    viewport.scrollTop = 90;
+    fireEvent.scroll(viewport);
+    authorName = "Current author";
+    await act(async () => app.messageActions.refresh());
+    expect(screen.getByText("Current author")).toBe(author);
+    expect(screen.getByText("Existing text")).toBeDefined();
+    expect(viewport.scrollTop).toBe(90);
+  });
+
+  it("shows field-specific password errors, prevents repeats and clears secrets on success", async () => {
+    const completion = deferred<void>();
+    const changePassword = vi.fn()
+      .mockRejectedValueOnce(new AuthError("incorrect_current_password"))
+      .mockImplementationOnce(() => completion.promise);
+    const storage = sharedSession(ready());
+    const app = renderAt("/profile", { session: storage.tab(), api: authApi({ changePassword }) });
+    const form = await screen.findByRole("form", { name: "Смена пароля" });
+    const fields = ["Текущий пароль", "Новый пароль", "Повтор нового пароля"];
+    enter(fields[0], "Previous1!");
+    for (const [password, confirmation, field, message] of [
+      ["Next2!", "Other3!", fields[2], /не совпадают/],
+      ["Previous1!", "Previous1!", fields[1], /отличаться/],
+      ["Aa1!x", "Aa1!x", fields[1], /от 6 до 64/],
+      ["Next2!я", "Next2!я", fields[1], /Допустимы/],
+      ["NoDigit!", "NoDigit!", fields[1], /Добавьте/],
+    ] as const) {
+      enter(fields[1], password);
+      enter(fields[2], confirmation);
+      fireEvent.submit(form);
+      const error = within(form).getByRole("alert");
+      expect(error.textContent).toMatch(message);
+      expect(within(form).getByLabelText(field, { exact: true }).getAttribute("aria-describedby")).toBe(error.id);
+    }
+    expect(changePassword).not.toHaveBeenCalled();
+    enter(fields[1], "Next2!");
+    enter(fields[2], "Next2!");
+    fireEvent.submit(form);
+    const rejected = await within(form).findByRole("alert");
+    expect(rejected.textContent).toBe("Текущий пароль неверен.");
+    expect(within(form).getByLabelText(fields[0]).getAttribute("aria-describedby")).toBe(rejected.id);
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    await vi.waitFor(() => expect(changePassword).toHaveBeenCalledTimes(2));
+    expect(within(form).getByRole<HTMLButtonElement>("button").disabled).toBe(true);
+    const publicData = JSON.stringify([app.store.getState(), storage.read()]);
+    expect(publicData).not.toMatch(/Previous1!|Next2!/);
+    await act(async () => completion.resolve());
+    expect(within(form).getByRole("status").textContent).toBe("Пароль изменён.");
+    for (const field of fields) expect(within(form).getByLabelText<HTMLInputElement>(field, { exact: true }).value).toBe("");
+    expect(app.store.getState().session).toBe("authenticated");
+    expect(storage.read()).toEqual(ready());
+  });
+
   it("waits for restoration and opens the same direct chat route after reload", async () => {
     const connect = vi.fn(() => () => {});
     const profile = deferred<typeof testProfile>();

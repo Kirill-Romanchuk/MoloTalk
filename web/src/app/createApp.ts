@@ -51,6 +51,33 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
   );
   const receipts = createReceiptActions(store, options.receiptApi ?? chatApi);
   const messageActions = createMessageActions(store, options.messageApi ?? chatApi, undefined, receipts.observe);
+  let started = false;
+  let observedProfile: object | undefined;
+  let refresh = { pending: false, history: false, own: false, running: false };
+
+  function reconcileProfiles(history: boolean, own: boolean) {
+    if (!started || store.getState().session !== "authenticated" || store.getState().logoutPending) return;
+    refresh.pending = true;
+    refresh.history ||= history;
+    refresh.own ||= own;
+    if (!refresh.running) void runProfileRefresh(refresh);
+  }
+
+  async function runProfileRefresh(batch: typeof refresh) {
+    batch.running = true;
+    while (batch === refresh && batch.pending && store.getState().session === "authenticated" && !store.getState().logoutPending) {
+      const { history, own } = batch;
+      const observation = observedProfile;
+      batch.pending = batch.history = batch.own = false;
+      await Promise.allSettled([
+        dialogActions.refreshDialogs(),
+        history ? messageActions.refresh() : undefined,
+        own && observation ? session.refreshProfile(undefined, () => observedProfile === observation) : undefined,
+      ]);
+    }
+    batch.running = false;
+  }
+
   const realtime = createActions({
     store,
     socket,
@@ -60,17 +87,15 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
     event(event) {
       messageActions.event(event);
       receipts.event(event);
+      if (event.event.case === "profileChanged") {
+        reconcileProfiles(true, event.event.value.id === store.getState().profile?.id);
+      }
     },
     ready: receipts.ready,
     observeMessage: (message) => receipts.observeSummary(messageFromWire(message)),
     reconcile: (history) => {
-      if (history) {
-        void messageActions.refresh();
-        void receipts.refresh();
-      }
-      void dialogActions.loadDialogs();
-      const { selectedChatId } = store.getState();
-      if (selectedChatId) void dialogActions.loadDialog(selectedChatId);
+      if (history) void receipts.refresh();
+      reconcileProfiles(Boolean(history), Boolean(history));
     },
   });
   const session = createAuthSession({
@@ -83,6 +108,7 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
       void receipts.refresh();
     },
     clearDialogs: () => {
+      refresh = { pending: false, history: false, own: false, running: false };
       messageActions.reset();
       receipts.reset();
       dialogActions.resetDialogs();
@@ -90,28 +116,45 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
   });
 
   const refreshVisible = () => {
-    if (!document.hidden) void receipts.refresh();
+    if (!document.hidden) {
+      void receipts.refresh();
+      // The active history has its own visibility and interval handlers.
+      reconcileProfiles(false, true);
+    }
   };
   let refreshTimer: ReturnType<typeof setInterval> | undefined;
 
   return {
     store,
-    actions: { ...realtime, ...session.actions },
+    actions: {
+      ...realtime,
+      ...session.actions,
+      observeProfile() {
+        const observation = {};
+        observedProfile = observation;
+        reconcileProfiles(false, true);
+        return () => { if (observedProfile === observation) observedProfile = undefined; };
+      },
+    },
     dialogActions,
     messageActions,
     receiptActions: receipts,
     start() {
+      started = true;
       session.start();
       document.addEventListener("visibilitychange", refreshVisible);
       refreshTimer ??= setInterval(refreshVisible, 30_000);
     },
     dispose() {
+      started = false;
+      refresh = { pending: false, history: false, own: false, running: false };
       document.removeEventListener("visibilitychange", refreshVisible);
       clearInterval(refreshTimer);
       refreshTimer = undefined;
       session.stop();
       receipts.reset();
       messageActions.close();
+      dialogActions.resetDialogs();
       realtime.stopRealtime();
     },
   };

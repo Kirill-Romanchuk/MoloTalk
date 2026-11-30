@@ -9,6 +9,8 @@ export interface ApiPort {
   register(input: Registration): Promise<SessionTokens>;
   login(input: Credentials): Promise<SessionTokens>;
   getMe(accessToken: string): Promise<Profile>;
+  updateProfile(accessToken: string, displayName: string): Promise<Profile>;
+  changePassword(accessToken: string, input: PasswordChange): Promise<void>;
   refreshToken(refreshToken: string): Promise<SessionTokens>;
   logout(accessToken: string): Promise<void>;
 }
@@ -21,6 +23,12 @@ export interface Credentials {
 export interface Registration extends Credentials {
   displayName: string;
   email: string;
+}
+
+export interface PasswordChange {
+  currentPassword: string;
+  newPassword: string;
+  newPasswordConfirmation: string;
 }
 
 export interface SessionTokens {

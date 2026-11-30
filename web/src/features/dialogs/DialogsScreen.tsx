@@ -10,7 +10,9 @@ export function DialogsScreen() {
   const navigate = useNavigate();
 
   useEffect(() => {
+    const stop = dialogActions.observeDialogs();
     void dialogActions.loadDialogs();
+    return stop;
   }, [dialogActions, dialogVersion]);
 
   async function openDirectChat(peerId: string) {

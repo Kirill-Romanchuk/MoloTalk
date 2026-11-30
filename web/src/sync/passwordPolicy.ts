@@ -3,7 +3,13 @@ export type PasswordRule = (typeof passwordRules)[number];
 
 export const passwordSpecialCharacters = "!@#$%^&*()_+-=[]{};:'\"|,.<>/?";
 
-export function checkRegistrationPassword(password: string): PasswordRule[] {
+export const passwordMessages: Record<PasswordRule, string> = {
+  F_Pwd_1: "Длина пароля должна быть от 6 до 64 символов.",
+  F_Pwd_2: `Допустимы латинские буквы, цифры и символы ${passwordSpecialCharacters}`,
+  F_Pwd_3: "Добавьте заглавную и строчную латинские буквы, цифру и специальный символ.",
+};
+
+export function checkPassword(password: string): PasswordRule[] {
   const characters = Array.from(password);
   const rules: PasswordRule[] = [];
   const isSpecial = (character: string) => passwordSpecialCharacters.includes(character);

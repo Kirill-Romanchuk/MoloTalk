@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 import { createConnectApi } from "./connectApi";
 
 const userId = "01ARZ3NDEKTSV4RRFFQ69G5FA1";
+const passwordChange = { currentPassword: "Previous1!", newPassword: "Next2!", newPasswordConfirmation: "Next2!" };
 const tokens = {
   sessionId: "01ARZ3NDEKTSV4RRFFQ69G5FA2",
   accessToken: "test-access",
@@ -15,6 +16,49 @@ const tokens = {
 };
 
 describe("connectApi", () => {
+  it("uses only the existing profile fields and Bearer for settings mutations", async () => {
+    const calls: string[] = [];
+    const transport = createRouterTransport(({ service }) => service(AuthService, {
+      updateProfile(req, { requestHeader }) {
+        expect(requestHeader.get("authorization")).toBe("Bearer test-access");
+        expect(req.displayName).toBe("Имя");
+        expect(req.avatarAttachmentId).toBeUndefined();
+        expect(req.clearAvatar).toBeUndefined();
+        calls.push("name");
+        return { user: { id: userId, displayName: "Имя", username: "alice", identifier: "discarded" } };
+      },
+      changePassword(req, { requestHeader }) {
+        expect(requestHeader.get("authorization")).toBe("Bearer test-access");
+        expect(req).toEqual({ $typeName: "molotalk.v1.ChangePasswordRequest", ...passwordChange });
+        calls.push("password");
+        return {};
+      },
+    }));
+    const api = createConnectApi({ transport });
+    await expect(api.updateProfile("test-access", "Имя")).resolves.toEqual({ id: userId, displayName: "Имя", username: "alice" });
+    await expect(api.changePassword("test-access", passwordChange)).resolves.toBeUndefined();
+    expect(calls).toEqual(["name", "password"]);
+  });
+
+  it.each([
+    ["changePassword", "current_password: incorrect password", "incorrect_current_password"],
+    ["changePassword", "new_password: must differ from the current password", "same_password"],
+    ["changePassword", "new_password_confirmation: passwords do not match", "password_confirmation_mismatch"],
+    ["changePassword", "password policy: F_Pwd_3: secret", "invalid_password"],
+    ["updateProfile", "display_name: must contain a non-space character", "invalid_display_name"],
+    ["updateProfile", "current_password: incorrect password", "invalid_input"],
+    ["changePassword", "unknown sensitive diagnostic", "invalid_input"],
+  ] as const)("maps %s errors using the allowed field codes", async (method, raw, reason) => {
+    const transport = createRouterTransport(({ service }) => service(AuthService, {
+      [method]() { throw new ConnectError(raw, Code.InvalidArgument); },
+    }));
+    const api = createConnectApi({ transport });
+    const result = method === "updateProfile" ? api.updateProfile("test-access", "Имя") : api.changePassword("test-access", passwordChange);
+    await expect(result).rejects.toMatchObject({
+      message: reason, reason, rules: reason === "invalid_password" ? ["F_Pwd_3"] : [],
+    });
+  });
+
   it("uses the existing Auth payloads, Bearer headers and server expiry times", async () => {
     const wireTokens = {
       ...tokens,

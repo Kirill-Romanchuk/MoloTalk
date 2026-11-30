@@ -1,10 +1,10 @@
 import { create } from "@bufbuild/protobuf";
-import { ReadySchema, ServerEventSchema, MessageDeletedSchema } from "@api/molotalk/v1/gateway_pb";
+import { ReadySchema, ServerEventSchema, MessageDeletedSchema, PublicProfileSchema } from "@api/molotalk/v1/gateway_pb";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createApp, type CreateAppOptions } from "../app/createApp";
 import type { ClientFrame, ServerFrame, SocketHandlers, SocketPort } from "./ports";
-import { authApi, ready, sharedSession, testProfile, testTime, testTokens } from "./test/authFixtures";
+import { authApi, deferred, ready, sharedSession, testProfile, testTime, testTokens } from "./test/authFixtures";
 
 class FakeSocket implements SocketPort {
   handlers?: SocketHandlers;
@@ -33,6 +33,15 @@ function deletedEvent(revision: number, eventId = "event"): ServerFrame {
       eventId,
       event: { case: "messageDeleted", value: create(MessageDeletedSchema, { messageId: "message", revision }) },
     }),
+  };
+}
+
+function profileEvent(eventId: string): ServerFrame {
+  return {
+    case: "serverEvent",
+    value: create(ServerEventSchema, { eventId, event: {
+      case: "profileChanged", value: create(PublicProfileSchema, { id: testProfile.id, displayName: "Stale payload" }),
+    } }),
   };
 }
 
@@ -78,7 +87,9 @@ describe("actions", () => {
 
   it("identifies one authenticated tab and reconciles on Ready and unknown variants", async () => {
     const { app, socket, listChats } = makeApp();
-    await app.actions.loadProfile();
+    app.dialogActions.observeDialogs();
+    app.start();
+    await vi.waitFor(() => expect(socket.handlers).toBeDefined());
     expect(app.store.getState().connection).toBe("connecting");
     socket.handlers?.onOpen?.();
     expect(socket.send).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -90,7 +101,7 @@ describe("actions", () => {
     expect(app.store.getState().connection).toBe("ready");
     expect(listChats).toHaveBeenCalledTimes(1);
     socket.handlers?.onUnknown?.();
-    expect(listChats).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(listChats).toHaveBeenCalledTimes(2));
 
     app.actions.selectChat("chat");
     app.actions.startRealtime();
@@ -100,19 +111,77 @@ describe("actions", () => {
 
   it("discards duplicate, stale and old-connection events", async () => {
     const { app, socket, listChats } = makeApp();
-    await app.actions.loadProfile();
+    app.dialogActions.observeDialogs();
+    app.start();
+    await vi.waitFor(() => expect(socket.handlers).toBeDefined());
     const listener = socket.handlers;
     listener?.onOpen?.();
     listener?.onFrame(readyFrame());
     listener?.onFrame(deletedEvent(2));
     listener?.onFrame(deletedEvent(2));
     listener?.onFrame(deletedEvent(1, "other"));
-    expect(listChats).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => expect(listChats).toHaveBeenCalledTimes(2));
     expect(app.store.getState().lastEventType).toBe("messageDeleted");
     app.dispose();
     listener?.onFrame(deletedEvent(3, "later"));
     expect(listChats).toHaveBeenCalledTimes(2);
     expect(app.store.getState().connection).toBe("closed");
+  });
+
+  it("coalesces profile signals during a read and polls even when a frame is lost", async () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, "hidden", "get").mockReturnValue(false);
+    let remote = testProfile;
+    const getMe = vi.fn(async () => remote);
+    const { app, socket } = makeApp({
+      api: authApi({ getMe, logout: async () => {} }),
+      receiptApi: {
+        confirmDelivery: async () => {}, markRead: async () => ({ chatId: "chat", unreadCount: 0 }), getReadStates: async () => [],
+      },
+    });
+    app.start();
+    await vi.advanceTimersByTimeAsync(0);
+    const stopObserving = app.actions.observeProfile();
+    await vi.advanceTimersByTimeAsync(0);
+    socket.handlers?.onOpen?.();
+    socket.handlers?.onFrame(readyFrame());
+    await vi.advanceTimersByTimeAsync(0);
+    const baseline = getMe.mock.calls.length;
+    const old = deferred<typeof testProfile>();
+    getMe.mockImplementationOnce(() => old.promise);
+    socket.handlers?.onFrame(profileEvent("first"));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getMe).toHaveBeenCalledTimes(baseline + 1);
+    remote = { ...testProfile, displayName: "Latest from API" };
+    socket.handlers?.onFrame(profileEvent("second"));
+    socket.handlers?.onFrame(profileEvent("second"));
+    expect(getMe).toHaveBeenCalledTimes(baseline + 1);
+    old.resolve(testProfile);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(getMe).toHaveBeenCalledTimes(baseline + 2);
+    expect(app.store.getState().profile).toEqual(remote);
+
+    remote = { ...remote, displayName: "Frame lost" };
+    socket.handlers?.onFrame(profileEvent("second"));
+    await vi.advanceTimersByTimeAsync(29_999);
+    expect(app.store.getState().profile?.displayName).toBe("Latest from API");
+    await vi.advanceTimersByTimeAsync(1);
+    expect(app.store.getState().profile?.displayName).toBe("Frame lost");
+
+    const closedRead = deferred<typeof testProfile>();
+    getMe.mockImplementationOnce(() => closedRead.promise);
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.advanceTimersByTimeAsync(0);
+    stopObserving();
+    closedRead.resolve({ ...testProfile, displayName: "After unmount" });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(app.store.getState().profile?.displayName).toBe("Frame lost");
+    const count = getMe.mock.calls.length;
+    await app.actions.logout();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(getMe).toHaveBeenCalledTimes(count);
+    expect(app.store.getState().profile).toBeNull();
+    vi.restoreAllMocks();
   });
 
   it("refreshes on 4001, reconnects with backoff and clears a revoked session on 4003", async () => {

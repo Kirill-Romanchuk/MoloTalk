@@ -45,6 +45,29 @@ function setup(overrides: Partial<MessageApi> = {}) {
 afterEach(() => { for (const close of stop.splice(0)) close(); });
 
 describe("text history", () => {
+  it("refreshes the author independently of message revisions, tombstones, receipts and drafts", async () => {
+    const retained = { ...item("10", 2), text: "edited", receiptSummary: { recipients: 1, delivered: 1, read: 1 } };
+    const replaced = { ...item("20", 2), text: undefined, deleted: true };
+    const read = vi.fn<MessageApi["read"]>()
+      .mockResolvedValueOnce({ messages: [retained, replaced] })
+      .mockResolvedValueOnce({ messages: [
+        { ...retained, authorName: "Renamed" },
+        { ...item("20"), authorName: "Renamed" },
+      ] });
+    const { actions, store } = setup({ read });
+    actions.open("chat");
+    await vi.waitFor(() => expect(store.getState().history.status).toBe("ready"));
+    actions.draft("chat", "draft to keep");
+    await actions.refresh();
+    expect(store.getState().history.items).toEqual([
+      { ...retained, authorName: "Renamed" },
+      { ...replaced, authorName: "Renamed" },
+    ]);
+    expect(store.getState().drafts.chat?.text).toBe("draft to keep");
+    actions.event(created("10", 3, "messageUpdated"));
+    expect(store.getState().history.items[0]).toMatchObject({ revision: 3, authorName: "Renamed" });
+  });
+
   it("uses Unicode code points and rejects whitespace", () => {
     expect(validText("😺".repeat(4096))).toBe(true);
     expect(validText("😺".repeat(4097))).toBe(false);

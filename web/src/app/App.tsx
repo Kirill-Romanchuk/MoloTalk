@@ -73,7 +73,9 @@ function ChatScreen() {
   const selected = dialogCard.chat?.id === chatId ? dialogCard.chat : null;
 
   useEffect(() => {
-    if (chatId) void dialogActions.loadDialog(chatId);
+    if (!chatId) return;
+    void dialogActions.loadDialog(chatId);
+    return () => dialogActions.closeDialog(chatId);
   }, [chatId, dialogActions, dialogVersion]);
 
   useEffect(() => {

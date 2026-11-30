@@ -12,7 +12,7 @@ interface RealtimeActions {
   stopRealtime(): void;
 }
 
-export type AppActions = RealtimeActions & SessionActions;
+export type AppActions = RealtimeActions & SessionActions & { observeProfile(): () => void };
 
 export interface ActionDeps {
   store: Store;

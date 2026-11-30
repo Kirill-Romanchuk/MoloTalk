@@ -10,8 +10,76 @@ const rotated = { ...testTokens, accessToken: "access-rotated", refreshToken: "r
 const expiredAccess = { ...testTokens, accessExpiresAt: testTime };
 const socket = { connect: () => () => {} };
 const credentials = { identifier: "alice", password: "App#123" };
+const passwordChange = { currentPassword: "Previous1!", newPassword: "Next2!", newPasswordConfirmation: "Next2!" };
 
 describe("browser auth session", () => {
+  it("uses shared refresh for settings and keeps the same token pair after changing the password", async () => {
+    let time = testTime;
+    const storage = sharedSession(ready());
+    const next = { ...rotated, accessExpiresAt: testTime + 120_000 };
+    const refreshToken = vi.fn(async () => next);
+    const changePassword = vi.fn(async () => {});
+    const updateProfile = vi.fn(async (_access: string, displayName: string) => ({ ...testProfile, displayName }));
+    const store = createStore();
+    const session = createAuthSession({
+      ...storage.tab(), now: () => time, store, api: authApi({ refreshToken, changePassword, updateProfile }), stopRealtime() {},
+    });
+    await session.actions.loadProfile();
+    time = testTokens.accessExpiresAt;
+    await Promise.all([session.actions.changePassword(passwordChange), session.actions.updateProfile("Renamed")]);
+    expect(refreshToken).toHaveBeenCalledExactlyOnceWith(testTokens.refreshToken);
+    expect(changePassword).toHaveBeenCalledExactlyOnceWith(next.accessToken, passwordChange);
+    expect(updateProfile).toHaveBeenCalledExactlyOnceWith(next.accessToken, "Renamed");
+    expect(store.getState().profile?.displayName).toBe("Renamed");
+    expect(storage.read()).toEqual(ready(next));
+  });
+
+  it("discards a pending update after the account changes and does not retry the write", async () => {
+    const storage = sharedSession(ready());
+    const other = { ...testProfile, id: "another-user", displayName: "Other" };
+    const result = deferred<typeof testProfile>();
+    const updateProfile = vi.fn(() => result.promise);
+    const store = createStore();
+    const session = createAuthSession({
+      ...storage.tab(), store, api: authApi({
+        updateProfile, getMe: async (access) => access === "other-access" ? other : testProfile,
+      }), stopRealtime() {},
+    });
+    session.start();
+    await vi.waitFor(() => expect(store.getState().profile).toEqual(testProfile));
+    const updating = session.actions.updateProfile("Late name").catch((error: unknown) => error);
+    await vi.waitFor(() => expect(updateProfile).toHaveBeenCalledTimes(1));
+    storage.tab().storage.write(ready({ ...testTokens, sessionId: "different-session", accessToken: "other-access" }));
+    await vi.waitFor(() => expect(store.getState().profile).toEqual(other));
+    result.resolve({ ...testProfile, displayName: "Late name" });
+    expect(await updating).toMatchObject({ reason: "unauthenticated" });
+    expect(store.getState().profile).toEqual(other);
+    expect(updateProfile).toHaveBeenCalledTimes(1);
+    session.stop();
+  });
+
+  it("retains a confirmed update over an older read and reports an uncertain password mutation once", async () => {
+    const storage = sharedSession(ready());
+    const stale = deferred<typeof testProfile>();
+    const getMe = vi.fn().mockResolvedValueOnce(testProfile).mockImplementationOnce(() => stale.promise);
+    const updateProfile = vi.fn(async () => ({ ...testProfile, displayName: "New name" }));
+    const changePassword = vi.fn(async () => { throw new Error("private diagnostic"); });
+    const store = createStore();
+    const session = createAuthSession({
+      ...storage.tab(), store, api: authApi({ getMe, updateProfile, changePassword }), stopRealtime() {},
+    });
+    await session.actions.loadProfile();
+    const reading = session.refreshProfile();
+    await vi.waitFor(() => expect(getMe).toHaveBeenCalledTimes(2));
+    await session.actions.updateProfile("New name");
+    stale.resolve(testProfile);
+    await reading;
+    expect(store.getState().profile?.displayName).toBe("New name");
+    await expect(session.actions.changePassword(passwordChange)).rejects.toMatchObject({ message: "unavailable" });
+    expect(changePassword).toHaveBeenCalledTimes(1);
+    expect(storage.read()).toEqual(ready());
+  });
+
   it("uses shared refresh for dialog calls after access expiry", async () => {
     const storage = sharedSession(ready());
     let time = testTime;

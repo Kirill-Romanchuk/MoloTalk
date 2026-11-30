@@ -2,17 +2,7 @@ import { useRef, useState, type FormEvent } from "react";
 
 import { useAppActions } from "../../app/AppProvider";
 import { AuthError } from "../../sync/authError";
-import {
-  checkRegistrationPassword,
-  passwordSpecialCharacters,
-  type PasswordRule,
-} from "../../sync/passwordPolicy";
-
-const passwordMessages: Record<PasswordRule, string> = {
-  F_Pwd_1: "Длина пароля должна быть от 6 до 64 символов.",
-  F_Pwd_2: `Допустимы латинские буквы, цифры и символы ${passwordSpecialCharacters}`,
-  F_Pwd_3: "Добавьте заглавную и строчную латинские буквы, цифру и специальный символ.",
-};
+import { checkPassword, passwordMessages } from "../../sync/passwordPolicy";
 
 type Mode = "login" | "register";
 
@@ -79,7 +69,7 @@ export function LoginScreen() {
         setError({ field: "email", messages: [emailFormat] });
         return;
       }
-      const rules = checkRegistrationPassword(password);
+      const rules = checkPassword(password);
       if (rules.length > 0) {
         setError({ field: "password", messages: rules.map((rule) => passwordMessages[rule]) });
         return;

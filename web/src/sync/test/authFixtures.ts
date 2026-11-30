@@ -21,6 +21,8 @@ export function authApi(overrides: Partial<ApiPort> = {}): ApiPort {
   }
   return {
     getMe: async () => testProfile,
+    updateProfile: unexpected,
+    changePassword: unexpected,
     register: unexpected,
     login: unexpected,
     refreshToken: unexpected,

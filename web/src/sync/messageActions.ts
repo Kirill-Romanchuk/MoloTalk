@@ -47,12 +47,18 @@ interface Window {
   floor: string | null;
   loaded: boolean;
   deletions: Map<string, number>;
+  authorNames: Map<string, string>;
   dispose?: () => void;
   request?: {
     controller: AbortController;
     edits: Map<string, ChatMessage>;
     again: boolean;
   };
+}
+
+function withAuthorName(window: Window, item: ChatMessage): ChatMessage {
+  const authorName = window.authorNames.get(item.authorId);
+  return authorName !== undefined && authorName !== item.authorName ? { ...item, authorName } : item;
 }
 
 function withDeletion(window: Window, item: ChatMessage): ChatMessage {
@@ -84,7 +90,7 @@ export function createMessageActions(
   function putInWindow(item: ChatMessage) {
     if (!current || current.id !== item.chatId) return;
     if (store.getState().history.status === "unavailable") return;
-    item = withDeletion(current, item);
+    item = withAuthorName(current, withDeletion(current, item));
     const request = current.request;
     if (request) {
       put(request.edits, item);
@@ -155,7 +161,10 @@ export function createMessageActions(
       const inRead = new Set(messages.map((item) => item.id));
       const existing = older ? previous : previous.filter((item) => inRead.has(item.id));
       const concurrent = [...request.edits.values()].filter((item) => nextFloor === null || item.id >= nextFloor);
-      const merged = merge(messages, existing, concurrent).map((item) => withDeletion(window, item));
+      for (const { authorId, authorName } of messages) {
+        if (authorName) window.authorNames.set(authorId, authorName);
+      }
+      const merged = merge(messages, existing, concurrent).map((item) => withAuthorName(window, withDeletion(window, item)));
       window.floor = nextFloor;
       window.loaded = true;
       observe?.(messages, true);
@@ -166,6 +175,7 @@ export function createMessageActions(
       if (accessDenied(error)) {
         window.loaded = false;
         window.floor = null;
+        window.authorNames.clear();
         store.update({ history: { ...emptyHistory(window.id), status: "unavailable" } });
       } else {
         store.update((state) => ({ history: { ...state.history, status: "error", paging: false } }));
@@ -189,7 +199,7 @@ export function createMessageActions(
   return {
     open(id: string) {
       close();
-      const window: Window = { id, loaded: false, floor: null, deletions: new Map() };
+      const window: Window = { id, loaded: false, floor: null, deletions: new Map(), authorNames: new Map() };
       current = window;
       store.update({ history: emptyHistory(id) });
       const refreshVisible = () => {

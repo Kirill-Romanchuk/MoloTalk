@@ -2,9 +2,9 @@ import { timestampMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError, createClient, type Transport } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
 import { AuthService } from "@api/molotalk/v1/auth_pb";
-import type { SessionTokens as WireTokens } from "@api/molotalk/v1/types_pb";
+import type { SessionTokens as WireTokens, User } from "@api/molotalk/v1/types_pb";
 
-import { AuthError } from "./authError";
+import { AuthError, type AuthErrorReason } from "./authError";
 import { passwordRules } from "./passwordPolicy";
 import type { ApiPort, Credentials, SessionTokens } from "./ports";
 
@@ -15,10 +15,25 @@ export interface ConnectApiOptions {
 
 const timeoutMs = 10_000;
 
-function mapAuthError(error: unknown): AuthError {
+type ProfileMethod = "updateProfile" | "changePassword";
+
+const profileErrors: Record<ProfileMethod, ReadonlyMap<string, AuthErrorReason>> = {
+  updateProfile: new Map([
+    ["display_name: must contain a non-space character", "invalid_display_name"],
+    ["display_name: length must be between 1 and 64 characters", "invalid_display_name"],
+  ]),
+  changePassword: new Map([
+    ["current_password: incorrect password", "incorrect_current_password"],
+    ["new_password: must differ from the current password", "same_password"],
+    ["new_password_confirmation: passwords do not match", "password_confirmation_mismatch"],
+  ]),
+};
+
+function mapAuthError(error: unknown, method?: ProfileMethod): AuthError {
   const { code, rawMessage } = ConnectError.from(error);
   switch (code) {
     case Code.AlreadyExists:
+      if (method) return new AuthError("unavailable");
       if (rawMessage === "username already exists") {
         return new AuthError("username_taken");
       }
@@ -29,16 +44,18 @@ function mapAuthError(error: unknown): AuthError {
     case Code.Unauthenticated:
       return new AuthError("unauthenticated");
     case Code.ResourceExhausted:
-      return new AuthError("login_limited");
+      return new AuthError(method ? "unavailable" : "login_limited");
     case Code.InvalidArgument: {
-      if (rawMessage === "username: invalid format") {
+      const fieldError = method && profileErrors[method].get(rawMessage);
+      if (fieldError) return new AuthError(fieldError);
+      if (!method && rawMessage === "username: invalid format") {
         return new AuthError("invalid_username");
       }
-      if (rawMessage === "email: invalid format") {
+      if (!method && rawMessage === "email: invalid format") {
         return new AuthError("invalid_email");
       }
       const prefix = "password policy: ";
-      if (rawMessage.startsWith(prefix)) {
+      if (method !== "updateProfile" && rawMessage.startsWith(prefix)) {
         const violations = rawMessage.slice(prefix.length).split("; ");
         const rules = passwordRules.filter((rule) =>
           violations.some((violation) => violation.startsWith(rule + ":")),
@@ -54,12 +71,17 @@ function mapAuthError(error: unknown): AuthError {
   }
 }
 
-async function authRequest<T>(request: () => Promise<T>): Promise<T> {
+async function authRequest<T>(request: () => Promise<T>, method?: ProfileMethod): Promise<T> {
   try {
     return await request();
   } catch (error) {
-    throw mapAuthError(error);
+    throw mapAuthError(error, method);
   }
+}
+
+function readProfile(user?: User) {
+  if (!user?.id) throw new AuthError("unavailable");
+  return { id: user.id, displayName: user.displayName, username: user.username };
 }
 
 function readTokens(tokens?: WireTokens): SessionTokens {
@@ -105,11 +127,18 @@ export function createConnectApi(options: ConnectApiOptions = {}): ApiPort {
     },
     async getMe(accessToken) {
       const response = await authRequest(() => client.getMe({}, authorized(accessToken)));
-      const user = response.user;
-      if (!user) {
-        throw new AuthError("unavailable");
-      }
-      return { id: user.id, displayName: user.displayName, username: user.username };
+      return readProfile(response.user);
+    },
+    async updateProfile(accessToken, displayName) {
+      const response = await authRequest(
+        () => client.updateProfile({ displayName }, authorized(accessToken)), "updateProfile",
+      );
+      return readProfile(response.user);
+    },
+    async changePassword(accessToken, { currentPassword, newPassword, newPasswordConfirmation }) {
+      await authRequest(() => client.changePassword(
+        { currentPassword, newPassword, newPasswordConfirmation }, authorized(accessToken),
+      ), "changePassword");
     },
     async refreshToken(refreshToken) {
       const response = await authRequest(() => client.refreshToken({ refreshToken }, { timeoutMs }));

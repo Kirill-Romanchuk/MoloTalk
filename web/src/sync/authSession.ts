@@ -1,12 +1,14 @@
 import { createInitialState, type SessionNotice, type Store } from "../state/store";
 import { AuthError } from "./authError";
 import type { SessionEnvironment, SessionRecord } from "./browserSession";
-import type { ApiPort, Credentials, DialogSession, GatewaySession, Registration, SessionTokens } from "./ports";
+import type { ApiPort, Credentials, DialogSession, GatewaySession, PasswordChange, Registration, SessionTokens } from "./ports";
 
 export interface SessionActions {
   register(input: Registration): Promise<void>;
   login(input: Credentials): Promise<void>;
   loadProfile(): Promise<void>;
+  updateProfile(displayName: string): Promise<void>;
+  changePassword(input: PasswordChange): Promise<void>;
   logout(): Promise<void>;
 }
 
@@ -31,6 +33,7 @@ export function createAuthSession({ api, store, storage, lock, now, stopRealtime
   let unsubscribe: (() => void) | undefined;
   let lifecycle = 0;
   let profileRequest = 0;
+  let profileVersion = 0;
   let checkingProfile = false;
 
   function setSession(nextId: string | null, notice: SessionNotice | null = null) {
@@ -150,6 +153,7 @@ export function createAuthSession({ api, store, storage, lock, now, stopRealtime
       }
 
       let profile;
+      const version = profileVersion;
       try {
         profile = await api.getMe(tokens.accessToken);
       } catch (error) {
@@ -186,7 +190,12 @@ export function createAuthSession({ api, store, storage, lock, now, stopRealtime
         if (storage.read()?.sessionId !== id) {
           syncSession();
         } else {
-          store.update({ profile, session: "authenticated", sessionNotice: null, error: null });
+          const currentProfile = version === profileVersion;
+          if (currentProfile) profileVersion += 1;
+          store.update({
+            ...(currentProfile ? { profile } : {}),
+            session: "authenticated", sessionNotice: null, error: null,
+          });
           startRealtime?.();
         }
       }
@@ -207,6 +216,59 @@ export function createAuthSession({ api, store, storage, lock, now, stopRealtime
       if (request === profileRequest) {
         checkingProfile = false;
       }
+    }
+  }
+
+  function isCurrent(current: GatewaySession, caller: number) {
+    const state = store.getState();
+    return caller === lifecycle && sessionId === current.id && storage.read()?.sessionId === current.id
+      && state.profile?.id === current.userId && state.session === "authenticated" && !state.logoutPending;
+  }
+
+  async function refreshProfile(rejectedAccess?: string, observed = () => true) {
+    const caller = lifecycle;
+    const version = profileVersion;
+    const request = profileRequest;
+    try {
+      let current = await gatewaySession(rejectedAccess);
+      if (!current || !observed() || !isCurrent(current, caller)) return;
+      let profile;
+      try {
+        profile = await api.getMe(current.accessToken);
+      } catch (error) {
+        if (rejectedAccess !== undefined || !observed() || !isUnauthenticated(error) || !isCurrent(current, caller)) return;
+        const renewed = await gatewaySession(current.accessToken);
+        if (!renewed || renewed.id !== current.id || !isCurrent(renewed, caller)) return;
+        current = renewed;
+        profile = await api.getMe(current.accessToken);
+      }
+      if (observed() && version === profileVersion && request === profileRequest
+        && profile.id === current.userId && isCurrent(current, caller)) {
+        profileVersion += 1;
+        store.update({ profile });
+      }
+    } catch {
+      // Background reads leave the last confirmed profile in place.
+    }
+  }
+
+  async function changeOwnProfile<T>(write: (accessToken: string) => Promise<T>, apply?: (result: T, current: GatewaySession) => void) {
+    const caller = lifecycle;
+    try {
+      const current = await gatewaySession();
+      if (!current || !isCurrent(current, caller)) throw new AuthError("unauthenticated");
+      try {
+        const result = await write(current.accessToken);
+        if (!isCurrent(current, caller)) throw new AuthError("unauthenticated");
+        apply?.(result, current);
+      } catch (error) {
+        if (isUnauthenticated(error) && isCurrent(current, caller)) {
+          void refreshProfile(current.accessToken);
+        }
+        throw error;
+      }
+    } catch (error) {
+      throw error instanceof AuthError ? error : new AuthError("unavailable");
     }
   }
 
@@ -283,6 +345,15 @@ export function createAuthSession({ api, store, storage, lock, now, stopRealtime
     login: (input) => signIn(() => api.login(input)),
     register: (input) => signIn(() => api.register(input)),
     loadProfile,
+    updateProfile: (displayName) => changeOwnProfile(
+      (accessToken) => api.updateProfile(accessToken, displayName),
+      (profile, current) => {
+        if (profile.id !== current.userId) throw new AuthError("unavailable");
+        profileVersion += 1;
+        store.update({ profile });
+      },
+    ),
+    changePassword: (input) => changeOwnProfile((accessToken) => api.changePassword(accessToken, input)),
     logout,
   };
 
@@ -317,6 +388,7 @@ export function createAuthSession({ api, store, storage, lock, now, stopRealtime
 
   return {
     actions,
+    refreshProfile,
     gatewaySession,
     async dialogSession(): Promise<DialogSession | null> {
       const session = await gatewaySession();
