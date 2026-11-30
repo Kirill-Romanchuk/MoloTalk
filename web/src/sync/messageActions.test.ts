@@ -1,5 +1,5 @@
 import { create } from "@bufbuild/protobuf";
-import { ServerEventSchema } from "@api/molotalk/v1/gateway_pb";
+import { MessageDeletedSchema, ServerEventSchema } from "@api/molotalk/v1/gateway_pb";
 import { MessageSchema } from "@api/molotalk/v1/types_pb";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -14,10 +14,16 @@ function item(id: string, revision = 1): ChatMessage {
     revision, text: id, deleted: false, createdAt: 10 };
 }
 
-function created(id: string, revision = 1) {
+function created(id: string, revision = 1, kind: "messageCreated" | "messageUpdated" = "messageCreated") {
   return create(ServerEventSchema, { eventId: id, event: {
-    case: "messageCreated", value: create(MessageSchema, { id, chatId: "chat",
+    case: kind, value: create(MessageSchema, { id, chatId: "chat",
       authorId: "person", clientMessageId: id, text: id, revision }),
+  } });
+}
+
+function deleted(id: string, revision: number) {
+  return create(ServerEventSchema, { event: {
+    case: "messageDeleted", value: create(MessageDeletedSchema, { chatId: "chat", messageId: id, revision }),
   } });
 }
 
@@ -26,6 +32,8 @@ function setup(overrides: Partial<MessageApi> = {}) {
   const store = createStore();
   const api: MessageApi = {
     send: async () => item("sent"),
+    edit: async () => { throw new Error("unexpected edit"); },
+    remove: async () => { throw new Error("unexpected remove"); },
     read: async () => ({ messages: [] }),
     ...overrides,
   };
@@ -102,6 +110,42 @@ describe("text history", () => {
     expect(read.mock.calls[1][1]).toEqual({ kind: "before", to: "10" });
     expect(store.getState().history.items).toEqual([item("01"), historical, item("10")]);
     expect(store.getState().history.hasEarlier).toBe(false);
+  });
+
+  it("remembers deletion before a row arrives and suppresses stale history and events", async () => {
+    const pending = deferred<MessagePage>();
+    const read = vi.fn<MessageApi["read"]>().mockImplementationOnce(() => pending.promise)
+      .mockResolvedValueOnce({ messages: [] })
+      .mockResolvedValue({ messages: [item("gone", 2)] });
+    const { actions, store } = setup({ read });
+    actions.open("chat");
+    actions.event(deleted("gone", 3));
+    actions.event(created("gone", 2, "messageUpdated"));
+    expect(store.getState().history.items[0]).toMatchObject({ id: "gone", revision: 3, deleted: true, text: undefined });
+    pending.resolve({ messages: [item("gone", 2)] });
+    await vi.waitFor(() => expect(store.getState().history.items).toEqual([]));
+    await actions.refresh();
+    expect(store.getState().history.items[0]).toMatchObject({ id: "gone", revision: 3, deleted: true, text: undefined });
+  });
+
+  it("applies mutation RPCs monotonically within the originating window", async () => {
+    const pending = deferred<ChatMessage>();
+    const edit = vi.fn<MessageApi["edit"]>().mockResolvedValueOnce({ ...item("row", 2), text: "edited" })
+      .mockImplementationOnce(() => pending.promise);
+    const remove = vi.fn<MessageApi["remove"]>().mockResolvedValue({ id: "row", revision: 3 });
+    const { actions, store } = setup({ edit, remove, read: async () => ({ messages: [item("row")] }) });
+    actions.open("chat");
+    await vi.waitFor(() => expect(store.getState().history.status).toBe("ready"));
+    expect(await actions.edit("chat", "row", 1, "edited")).toBe("saved");
+    expect(store.getState().history.items[0]?.text).toBe("edited");
+    const stale = actions.edit("chat", "row", 2, "stale");
+    expect(await actions.remove("chat", "row")).toBe(true);
+    actions.event(created("row", 2));
+    expect(store.getState().history.items[0]).toMatchObject({ revision: 3, deleted: true, text: undefined });
+    actions.open("chat");
+    pending.resolve({ ...item("row", 2), text: "stale" });
+    await stale;
+    expect(store.getState().history.items[0]?.text).toBe("row");
   });
 
   it("clears protected data and ignores completion after route or session change", async () => {

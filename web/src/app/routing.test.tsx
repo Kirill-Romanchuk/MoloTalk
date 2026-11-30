@@ -1,12 +1,12 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { AppRoutes } from "./App";
 import { AppProvider } from "./AppProvider";
 import { createApp, type CreateAppOptions } from "./createApp";
-import type { DialogApi } from "../sync/ports";
+import type { DialogApi, MessageApi } from "../sync/ports";
 import { AuthError } from "../sync/authError";
 import { authApi, deferred, ready, sharedSession, testProfile, testTokens } from "../sync/test/authFixtures";
 
@@ -32,6 +32,8 @@ function renderAt(path: string, options: CreateAppOptions = {}) {
     messageApi: {
       read: async () => ({ messages: [] }),
       send: async () => { throw new Error("unexpected send"); },
+      edit: async () => { throw new Error("unexpected edit"); },
+      remove: async () => { throw new Error("unexpected remove"); },
     },
     ...options,
   });
@@ -81,6 +83,47 @@ describe("routes", () => {
     });
     expect(await screen.findByText("Диалог недоступен.")).toBeDefined();
     expect(screen.queryByRole("region", { name: "История и статусы" })).toBeNull();
+  });
+
+  it("keeps the edit draft at a conflict and lets the author retry with the saved revision", async () => {
+    const own = { id: "mine", chatId, clientId: "mine", authorId: testProfile.id, authorName: "Alice",
+      revision: 1, text: "Начальный текст", deleted: false, createdAt: 10 };
+    const peer = { ...own, id: "peer", authorId: "other", authorName: "Bob", text: "Чужое сообщение" };
+    let current = own;
+    const edit = vi.fn<MessageApi["edit"]>().mockImplementationOnce(async () => {
+      current = { ...own, revision: 2, text: "Правка в другой вкладке" };
+      throw new ConnectError("stale revision", Code.Aborted);
+    }).mockImplementationOnce(async (_chatId, _messageId, revision, text) => ({
+      ...current, text, revision: revision + 1, editedAt: 20,
+    }));
+    const remove = vi.fn<MessageApi["remove"]>().mockResolvedValue({ id: "mine", revision: 4 });
+    renderAt(`/chats/${chatId}`, {
+      session: sharedSession(ready()).tab(),
+      messageApi: {
+        read: async () => ({ messages: [current, peer] }),
+        send: async () => own,
+        edit,
+        remove,
+      },
+    });
+    const ownRow = within((await screen.findByText(own.text)).closest("li")!);
+    const peerRow = within(screen.getByText(peer.text).closest("li")!);
+    expect(peerRow.queryByRole("button")).toBeNull();
+    fireEvent.click(ownRow.getByRole("button", { name: "Редактировать" }));
+    expect(ownRow.getByRole<HTMLTextAreaElement>("textbox").value).toBe(own.text);
+    enter("Текст правки", "Мой черновик");
+    fireEvent.click(ownRow.getByRole("button", { name: "Сохранить" }));
+    await ownRow.findByRole("alert");
+    expect(ownRow.getByText("Правка в другой вкладке")).toBeDefined();
+    expect(ownRow.getByRole<HTMLTextAreaElement>("textbox").value).toBe("Мой черновик");
+    expect(edit.mock.calls).toEqual([[chatId, "mine", 1, "Мой черновик"]]);
+    fireEvent.click(ownRow.getByRole("button", { name: "Повторить с новой версией" }));
+    await ownRow.findByText("Мой черновик");
+    expect(ownRow.getByText("изменено")).toBeDefined();
+    expect(edit).toHaveBeenLastCalledWith(chatId, "mine", 2, "Мой черновик");
+    await act(async () => fireEvent.click(ownRow.getByRole("button", { name: "Удалить" })));
+    expect(remove).toHaveBeenCalledExactlyOnceWith(chatId, "mine");
+    expect(screen.queryByText("Мой черновик")).toBeNull();
   });
 
   it.each(["/", "/chats", "/profile", `/chats/${chatId}`])("protects %s without starting a socket", (path) => {

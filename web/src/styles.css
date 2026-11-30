@@ -180,11 +180,22 @@ body {
   align-items: baseline;
   gap: 0.65rem;
 }
-.message-meta time {
+.message-meta time,
+.message-meta small {
   color: #475569;
   font-size: 0.8rem;
 }
-.composer textarea {
+.message-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.4rem;
+}
+.message-editor {
+  margin-top: 0.5rem;
+}
+.composer textarea,
+.message-editor textarea {
   box-sizing: border-box;
   width: 100%;
   resize: vertical;

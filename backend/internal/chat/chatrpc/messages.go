@@ -27,6 +27,35 @@ func (h *DialogHandler) SendMessage(ctx context.Context, req *v1.SendMessageRequ
 	return &v1.SendMessageResponse{Message: messageView(message)}, nil
 }
 
+func (h *DialogHandler) EditMessage(ctx context.Context, req *v1.EditMessageRequest) (*v1.EditMessageResponse, error) {
+	actor, err := h.actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	message, err := h.service.EditMessage(ctx, chat.TextEdit{
+		MessageTarget:    chat.MessageTarget{ActorID: actor, ChatID: req.GetChatId(), MessageID: req.GetMessageId()},
+		ExpectedRevision: req.GetExpectedRevision(), Text: req.Text,
+	})
+	if err != nil {
+		return nil, messageError(err)
+	}
+	return &v1.EditMessageResponse{Message: messageView(message)}, nil
+}
+
+func (h *DialogHandler) DeleteMessage(ctx context.Context, req *v1.DeleteMessageRequest) (*v1.DeleteMessageResponse, error) {
+	actor, err := h.actor(ctx)
+	if err != nil {
+		return nil, err
+	}
+	message, err := h.service.DeleteMessage(ctx, chat.MessageTarget{
+		ActorID: actor, ChatID: req.GetChatId(), MessageID: req.GetMessageId(),
+	})
+	if err != nil {
+		return nil, messageError(err)
+	}
+	return &v1.DeleteMessageResponse{MessageId: message.ID, Revision: int32(message.Version)}, nil
+}
+
 func (h *DialogHandler) GetMessages(ctx context.Context, req *v1.GetMessagesRequest) (*v1.GetMessagesResponse, error) {
 	actor, err := h.actor(ctx)
 	if err != nil {
@@ -83,6 +112,14 @@ func messageView(item chat.Message) *v1.Message {
 
 func messageError(err error) error {
 	switch {
+	case errors.Is(err, chat.ErrMessageAuthor):
+		return connect.NewError(connect.CodePermissionDenied, "message belongs to another author")
+	case errors.Is(err, chat.ErrMessageRevision):
+		return connect.NewError(connect.CodeAborted, "message revision changed")
+	case errors.Is(err, chat.ErrMessageDeleted):
+		return connect.NewError(connect.CodeFailedPrecondition, "message is deleted")
+	case errors.Is(err, chat.ErrRevisionLimit):
+		return connect.NewError(connect.CodeFailedPrecondition, "message revision limit reached")
 	case errors.Is(err, chat.ErrInvalidMessageInput):
 		return connect.NewError(connect.CodeInvalidArgument, "invalid message request")
 	case errors.Is(err, chat.ErrMessageConflict):

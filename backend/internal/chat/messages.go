@@ -36,10 +36,12 @@ type TextInsert struct {
 type TextRepository interface {
 	SaveText(context.Context, TextInsert) (message Message, created bool, err error)
 	ReadMessages(context.Context, HistoryPosition) ([]Message, error)
+	EditText(context.Context, TextEdit) (message Message, changed bool, err error)
+	DeleteText(context.Context, MessageTarget, time.Time) (message Message, changed bool, err error)
 }
 
 type MessageEvents interface {
-	PublishCreated(context.Context, Message) error
+	PublishMessage(context.Context, MessageEvent) error
 }
 
 type HistoryMode string
@@ -82,8 +84,7 @@ func (m *Module) SendMessage(ctx context.Context, input SendTextCommand) (Messag
 	if len(input.AttachmentIDs) != 0 {
 		return Message{}, ErrAttachmentsPending
 	}
-	if !utf8.ValidString(input.Text) || utf8.RuneCountInString(input.Text) > MaxTextLength ||
-		strings.TrimSpace(input.Text) == "" || strings.ContainsRune(input.Text, 0) {
+	if !validMessageText(input.Text) || strings.TrimSpace(input.Text) == "" {
 		return Message{}, ErrInvalidMessageInput
 	}
 	if m.deps.Texts == nil || m.deps.IDs == nil || m.deps.Clock == nil {
@@ -111,12 +112,14 @@ func (m *Module) SendMessage(ctx context.Context, input SendTextCommand) (Messag
 	if err != nil {
 		return Message{}, err
 	}
-	if created && m.deps.Events != nil {
-		publish, cancel := context.WithTimeout(context.WithoutCancel(ctx), 150*time.Millisecond)
-		defer cancel()
-		_ = m.deps.Events.PublishCreated(publish, result)
+	if created {
+		m.publishMessage(ctx, MessageCreated, result)
 	}
 	return result, nil
+}
+
+func validMessageText(text string) bool {
+	return utf8.ValidString(text) && utf8.RuneCountInString(text) <= MaxTextLength && !strings.ContainsRune(text, 0)
 }
 
 func (m *Module) GetMessages(ctx context.Context, actor string, request HistoryRequest) (MessagePage, error) {

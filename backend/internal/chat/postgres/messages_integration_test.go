@@ -36,8 +36,8 @@ const (
 
 type publication func(context.Context, chat.Message) error
 
-func (publish publication) PublishCreated(ctx context.Context, message chat.Message) error {
-	return publish(ctx, message)
+func (publish publication) PublishMessage(ctx context.Context, event chat.MessageEvent) error {
+	return publish(ctx, event.Message)
 }
 
 func messageDatabase(t *testing.T) *pgxpool.Pool {

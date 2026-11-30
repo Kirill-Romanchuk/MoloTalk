@@ -6,7 +6,11 @@ import { messageFromWire } from "./messageApi";
 import type { MessageApi, MessagePage, MessageQuery } from "./ports";
 
 export function validText(text: string): boolean {
-  return !/^\p{White_Space}*$/u.test(text) && !text.includes("\0") && [...text].length <= 4096;
+  return !/^\p{White_Space}*$/u.test(text) && validEditText(text);
+}
+
+export function validEditText(text: string): boolean {
+  return !text.includes("\0") && [...text].length <= 4096;
 }
 
 function clientMessageId(): string {
@@ -42,12 +46,22 @@ interface Window {
   id: string;
   floor: string | null;
   loaded: boolean;
+  deletions: Map<string, number>;
   dispose?: () => void;
   request?: {
     controller: AbortController;
     edits: Map<string, ChatMessage>;
     again: boolean;
   };
+}
+
+function withDeletion(window: Window, item: ChatMessage): ChatMessage {
+  const revision = window.deletions.get(item.id) ?? 0;
+  if (item.deleted && item.revision > revision) window.deletions.set(item.id, item.revision);
+  if (revision >= item.revision && (revision > item.revision || !item.deleted)) {
+    return { ...item, revision, deleted: true, text: undefined };
+  }
+  return item;
 }
 
 const emptyDraft: MessageDraft = { text: "" };
@@ -68,6 +82,7 @@ export function createMessageActions(store: Store, api: MessageApi, newId = clie
   function putInWindow(item: ChatMessage) {
     if (!current || current.id !== item.chatId) return;
     if (store.getState().history.status === "unavailable") return;
+    item = withDeletion(current, item);
     const request = current.request;
     if (request) {
       put(request.edits, item);
@@ -75,6 +90,14 @@ export function createMessageActions(store: Store, api: MessageApi, newId = clie
     }
     if (current.floor && item.id < current.floor) return;
     store.update((state) => ({ history: { ...state.history, items: merge(state.history.items, [item]) } }));
+  }
+
+  function deleteInWindow(window: Window, id: string, revision: number) {
+    const original = store.getState().history.items.find((item) => item.id === id);
+    if (revision <= (window.deletions.get(id) ?? 0) || (original && revision < original.revision)) return;
+    window.deletions.set(id, revision);
+    if (original) putInWindow({ ...original, deleted: true, text: undefined, revision });
+    else void read();
   }
 
   async function allPages(window: Window, first: MessagePage, signal: AbortSignal) {
@@ -130,7 +153,7 @@ export function createMessageActions(store: Store, api: MessageApi, newId = clie
       const inRead = new Set(messages.map((item) => item.id));
       const existing = older ? previous : previous.filter((item) => inRead.has(item.id));
       const concurrent = [...request.edits.values()].filter((item) => nextFloor === null || item.id >= nextFloor);
-      const merged = merge(messages, existing, concurrent);
+      const merged = merge(messages, existing, concurrent).map((item) => withDeletion(window, item));
       window.floor = nextFloor;
       window.loaded = true;
       store.update({ history: { chatId: window.id, items: merged, status: "ready", paging: false, hasEarlier: nextFloor !== null } });
@@ -162,7 +185,7 @@ export function createMessageActions(store: Store, api: MessageApi, newId = clie
   return {
     open(id: string) {
       close();
-      const window: Window = { id, loaded: false, floor: null };
+      const window: Window = { id, loaded: false, floor: null, deletions: new Map() };
       current = window;
       store.update({ history: emptyHistory(id) });
       const refreshVisible = () => {
@@ -186,16 +209,42 @@ export function createMessageActions(store: Store, api: MessageApi, newId = clie
       store.update({ drafts: {} });
     },
     event(frame: ServerEvent) {
+      const window = current;
+      if (!window) return;
       const event = frame.event;
       if (event.case === "messageCreated" || event.case === "messageUpdated") {
         putInWindow(messageFromWire(event.value));
-      } else if (event.case === "messageDeleted" && current?.id === event.value.chatId) {
-        const { messageId, revision } = event.value;
-        const original = store.getState().history.items.find((item) => item.id === messageId);
-        if (original) putInWindow({ ...original, deleted: true, text: undefined, revision });
-        else void read();
-      } else if (event.case === "membershipChanged" && current?.id === event.value.chatId) {
+      } else if (event.case === "messageDeleted" && window.id === event.value.chatId) {
+        deleteInWindow(window, event.value.messageId, event.value.revision);
+      } else if (event.case === "membershipChanged" && window.id === event.value.chatId) {
         void read();
+      }
+    },
+    async edit(id: string, messageId: string, expectedRevision: number, text: string) {
+      const window = current;
+      if (!window || window.id !== id || !validEditText(text)) return "failed";
+      try {
+        const message = await api.edit(id, messageId, expectedRevision, text);
+        if (current === window) putInWindow(message);
+        return "saved";
+      } catch (error) {
+        const code = ConnectError.from(error).code;
+        if (current === window && (code === Code.Aborted || code === Code.FailedPrecondition || accessDenied(error))) {
+          await read();
+        }
+        return code === Code.Aborted ? "conflict" : "failed";
+      }
+    },
+    async remove(id: string, messageId: string) {
+      const window = current;
+      if (!window || window.id !== id) return false;
+      try {
+        const removed = await api.remove(id, messageId);
+        if (current === window) deleteInWindow(window, removed.id, removed.revision);
+        return true;
+      } catch (error) {
+        if (current === window && accessDenied(error)) await read();
+        return false;
       }
     },
     draft(id: string, text: string) {

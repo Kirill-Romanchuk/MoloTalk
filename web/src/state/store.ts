@@ -27,6 +27,7 @@ export interface ChatMessage {
   revision: number;
   deleted: boolean;
   createdAt: number;
+  editedAt?: number;
 }
 
 export interface MessageDraft {

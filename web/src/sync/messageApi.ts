@@ -1,5 +1,6 @@
 import { createClient, Code, ConnectError, type Transport } from "@connectrpc/connect";
 import { create } from "@bufbuild/protobuf";
+import { timestampMs } from "@bufbuild/protobuf/wkt";
 import { ChatService, GetMessagesRequestSchema } from "@api/molotalk/v1/chat_pb";
 import { MessageQueryMode, type Message } from "@api/molotalk/v1/types_pb";
 
@@ -22,7 +23,8 @@ export function messageFromWire(message: Message): ChatMessage {
     text: message.deletedAt ? undefined : message.text,
     revision: message.revision,
     deleted: message.deletedAt !== undefined,
-    createdAt: message.createdAt ? Number(message.createdAt.seconds) * 1000 + message.createdAt.nanos / 1_000_000 : 0,
+    createdAt: message.createdAt ? timestampMs(message.createdAt) : 0,
+    editedAt: message.editedAt ? timestampMs(message.editedAt) : undefined,
   };
 }
 
@@ -38,6 +40,15 @@ export function createMessageApi(transport: Transport, session: () => Promise<Di
       const response = await client.sendMessage({ chatId, clientMessageId: clientId, text }, await authorized());
       if (!response.message) throw new ConnectError("message missing", Code.DataLoss);
       return messageFromWire(response.message);
+    },
+    async edit(chatId, messageId, expectedRevision, text) {
+      const response = await client.editMessage({ chatId, messageId, expectedRevision, text }, await authorized());
+      if (!response.message) throw new ConnectError("message missing", Code.DataLoss);
+      return messageFromWire(response.message);
+    },
+    async remove(chatId, messageId) {
+      const response = await client.deleteMessage({ chatId, messageId }, await authorized());
+      return { id: response.messageId, revision: response.revision };
     },
     async read(chatId, query, signal) {
       const request = create(GetMessagesRequestSchema, { chatId, limit: 50 });

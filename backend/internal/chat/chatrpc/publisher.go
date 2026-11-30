@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/nats-io/nats.go"
+	"google.golang.org/protobuf/types/known/timestamppb"
 
 	v1 "github.com/MoloTeam/MoloTalk/backend/gen/molotalk/v1"
 	"github.com/MoloTeam/MoloTalk/backend/internal/chat"
@@ -27,25 +28,36 @@ func OpenPublisher(address string, logger *logging.Logger) (*Publisher, error) {
 	return &Publisher{conn: conn, logger: logger}, nil
 }
 
-func (p *Publisher) PublishCreated(ctx context.Context, item chat.Message) error {
-	err := p.publishCreated(ctx, item)
+func (p *Publisher) PublishMessage(ctx context.Context, change chat.MessageEvent) error {
+	err := p.publishMessage(ctx, change)
 	if err != nil {
 		id, _ := requestid.FromContext(ctx)
-		p.logger.Write(logging.Record{RequestID: id, ChatID: item.ChatID, MessageID: item.ID,
-			Operation: "publish_message_created", Result: logging.ResultError})
+		p.logger.Write(logging.Record{RequestID: id, ChatID: change.Message.ChatID, MessageID: change.Message.ID,
+			Operation: "publish_" + string(change.Kind), Result: logging.ResultError})
 	}
 	return err
 }
 
-func (p *Publisher) publishCreated(ctx context.Context, item chat.Message) error {
+func (p *Publisher) publishMessage(ctx context.Context, change chat.MessageEvent) error {
 	if !p.conn.IsConnected() {
 		return errors.New("chat: NATS is unavailable")
 	}
-	view := messageView(item)
+	item := change.Message
+	event := &v1.ServerEvent{EventId: change.ID, OccurredAt: timestamppb.New(change.At)}
+	switch change.Kind {
+	case chat.MessageCreated:
+		event.Event = &v1.ServerEvent_MessageCreated{MessageCreated: messageView(item)}
+	case chat.MessageUpdated:
+		event.Event = &v1.ServerEvent_MessageUpdated{MessageUpdated: messageView(item)}
+	case chat.MessageDeleted:
+		event.Event = &v1.ServerEvent_MessageDeleted{MessageDeleted: &v1.MessageDeleted{
+			ChatId: item.ChatID, MessageId: item.ID, Revision: int32(item.Version),
+		}}
+	default:
+		return errors.New("chat: unknown message event")
+	}
 	payload, err := events.Encode(events.Publication{
-		Audience: events.Audience{ChatID: item.ChatID},
-		Event: &v1.ServerEvent{EventId: item.ID, OccurredAt: view.CreatedAt,
-			Event: &v1.ServerEvent_MessageCreated{MessageCreated: view}},
+		Audience: events.Audience{ChatID: item.ChatID}, Event: event,
 	})
 	if err != nil {
 		return err

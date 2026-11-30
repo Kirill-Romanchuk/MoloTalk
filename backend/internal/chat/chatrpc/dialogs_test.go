@@ -17,8 +17,10 @@ import (
 )
 
 type service struct {
-	actor string
-	calls int
+	actor   string
+	calls   int
+	edited  chat.TextEdit
+	deleted chat.MessageTarget
 }
 
 const (
@@ -50,6 +52,16 @@ func (s *service) SendMessage(context.Context, chat.SendTextCommand) (chat.Messa
 
 func (s *service) GetMessages(context.Context, string, chat.HistoryRequest) (chat.MessagePage, error) {
 	return chat.MessagePage{}, chat.ErrDialogNotFound
+}
+
+func (s *service) EditMessage(_ context.Context, edit chat.TextEdit) (chat.Message, error) {
+	s.edited = edit
+	return chat.Message{}, chat.ErrMessageRevision
+}
+
+func (s *service) DeleteMessage(_ context.Context, target chat.MessageTarget) (chat.Message, error) {
+	s.deleted = target
+	return chat.Message{}, chat.ErrMessageAuthor
 }
 
 func TestPublicChatTransportUsesVerifiedActor(t *testing.T) {
@@ -103,5 +115,26 @@ func TestPublicChatTransportUsesVerifiedActor(t *testing.T) {
 	}
 	if status, _ := post("GetChat", "valid", `{"chatId":"`+id+`"}`); status != http.StatusNotFound {
 		t.Fatalf("missing chat: status=%d", status)
+	}
+	message := `{"chatId":"` + id + `","messageId":"` + peer + `"`
+	for _, example := range []struct {
+		method   string
+		request  string
+		wantCode int
+		wantBody string
+	}{
+		{"EditMessage", message + `,"expectedRevision":2,"text":"next"}`, http.StatusConflict, `"code":"aborted"`},
+		{"DeleteMessage", message + `}`, http.StatusForbidden, `"code":"permission_denied"`},
+	} {
+		if status, _ := post(example.method, "invalid", example.request); status != http.StatusUnauthorized {
+			t.Fatalf("unauthenticated %s: status=%d", example.method, status)
+		}
+		if status, body := post(example.method, "valid", example.request); status != example.wantCode || !strings.Contains(body, example.wantBody) {
+			t.Fatalf("%s status=%d body=%s", example.method, status, body)
+		}
+	}
+	wantTarget := chat.MessageTarget{ActorID: actor, ChatID: id, MessageID: peer}
+	if s.edited.MessageTarget != wantTarget || s.edited.ExpectedRevision != 2 || s.edited.Text == nil || *s.edited.Text != "next" || s.deleted != wantTarget {
+		t.Fatalf("mutation did not use the verified actor and request fields: edit=%+v delete=%+v", s.edited, s.deleted)
 	}
 }

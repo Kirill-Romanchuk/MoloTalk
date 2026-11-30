@@ -20,6 +20,8 @@ type ChatService interface {
 	GetChat(context.Context, string, string) (chat.Dialog, error)
 	ListChats(context.Context, string, *int, string) (chat.DialogPage, error)
 	SendMessage(context.Context, chat.SendTextCommand) (chat.Message, error)
+	EditMessage(context.Context, chat.TextEdit) (chat.Message, error)
+	DeleteMessage(context.Context, chat.MessageTarget) (chat.Message, error)
 	GetMessages(context.Context, string, chat.HistoryRequest) (chat.MessagePage, error)
 }
 

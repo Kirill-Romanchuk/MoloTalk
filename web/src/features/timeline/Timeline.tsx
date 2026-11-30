@@ -1,8 +1,79 @@
-import { useLayoutEffect, useRef } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 
 import { useAppState, useMessageActions } from "../../app/AppProvider";
+import type { ChatMessage } from "../../state/store";
+import { validEditText } from "../../sync/messageActions";
 
 const timeLabel = new Intl.DateTimeFormat("ru", { hour: "2-digit", minute: "2-digit" });
+
+interface EditDraft {
+  text: string;
+  revision: number;
+  problem?: "conflict" | "failed";
+}
+
+function MessageRow({ item, own }: { item: ChatMessage; own: boolean }) {
+  const messages = useMessageActions();
+  const [draft, setDraft] = useState<EditDraft>();
+  const [pending, setPending] = useState(false);
+  const [removeFailed, setRemoveFailed] = useState(false);
+  const conflict = draft?.problem === "conflict";
+
+  async function save() {
+    if (!draft || pending || !validEditText(draft.text)) return;
+    if (conflict && item.revision <= draft.revision) return;
+    const revision = conflict ? item.revision : draft.revision;
+    setPending(true);
+    const result = await messages.edit(item.chatId, item.id, revision, draft.text);
+    setDraft(result === "saved" ? undefined : { ...draft, revision, problem: result });
+    setPending(false);
+  }
+
+  async function remove() {
+    if (pending) return;
+    setPending(true);
+    setRemoveFailed(!await messages.remove(item.chatId, item.id));
+    setPending(false);
+  }
+
+  return (
+    <li data-message-id={item.id} className={own ? "own-message" : undefined}>
+      <div className="message-meta">
+        <strong>{own ? "Вы" : item.authorName}</strong>
+        <time dateTime={new Date(item.createdAt).toISOString()}>{timeLabel.format(item.createdAt)}</time>
+        {item.editedAt !== undefined && <small>изменено</small>}
+      </div>
+      <p>{item.text}</p>
+      {own && (draft ? (
+        <form className="message-editor" aria-label="Правка сообщения" onSubmit={(event) => {
+          event.preventDefault();
+          void save();
+        }}>
+          <textarea aria-label="Текст правки" value={draft.text} disabled={pending}
+            onChange={(event) => setDraft({ ...draft, text: event.target.value })} />
+          {conflict && <p role="alert">Сообщение уже изменилось. Текущая версия показана над полем правки.</p>}
+          {draft.problem === "failed" && <p role="alert">Правку не удалось сохранить.</p>}
+          {!validEditText(draft.text) && <p role="status">Текст должен содержать до 4096 символов без нулевого символа.</p>}
+          <div className="message-actions">
+            <button type="submit" disabled={pending || !validEditText(draft.text) || (conflict && item.revision <= draft.revision)}>
+              {conflict ? "Повторить с новой версией" : "Сохранить"}
+            </button>
+            <button type="button" disabled={pending} onClick={() => setDraft(undefined)}>Отмена</button>
+          </div>
+        </form>
+      ) : (
+        <div className="message-actions">
+          <button type="button" disabled={pending} onClick={() => {
+            setRemoveFailed(false);
+            setDraft({ text: item.text ?? "", revision: item.revision });
+          }}>Редактировать</button>
+          <button type="button" disabled={pending} onClick={() => void remove()}>Удалить</button>
+        </div>
+      ))}
+      {removeFailed && <p role="alert">Сообщение не удалось удалить.</p>}
+    </li>
+  );
+}
 
 export function Timeline({ chatId }: { chatId: string }) {
   const { history, profile } = useAppState();
@@ -57,13 +128,7 @@ export function Timeline({ chatId }: { chatId: string }) {
             {active && history.status === "ready" && visible.length === 0 ? <p>В этом диалоге пока нет сообщений.</p> : null}
             <ol className="message-list">
               {visible.map((item) => (
-                <li key={item.id} data-message-id={item.id} className={item.authorId === profile?.id ? "own-message" : undefined}>
-                  <div className="message-meta">
-                    <strong>{item.authorId === profile?.id ? "Вы" : item.authorName}</strong>
-                    <time dateTime={new Date(item.createdAt).toISOString()}>{timeLabel.format(item.createdAt)}</time>
-                  </div>
-                  <p>{item.text}</p>
-                </li>
+                <MessageRow key={item.id} item={item} own={item.authorId === profile?.id} />
               ))}
             </ol>
           </div>
