@@ -24,7 +24,7 @@ func (h *DialogHandler) SendMessage(ctx context.Context, req *v1.SendMessageRequ
 	if err != nil {
 		return nil, messageError(err)
 	}
-	return &v1.SendMessageResponse{Message: messageView(message)}, nil
+	return &v1.SendMessageResponse{Message: messageView(message, true)}, nil
 }
 
 func (h *DialogHandler) EditMessage(ctx context.Context, req *v1.EditMessageRequest) (*v1.EditMessageResponse, error) {
@@ -39,7 +39,7 @@ func (h *DialogHandler) EditMessage(ctx context.Context, req *v1.EditMessageRequ
 	if err != nil {
 		return nil, messageError(err)
 	}
-	return &v1.EditMessageResponse{Message: messageView(message)}, nil
+	return &v1.EditMessageResponse{Message: messageView(message, true)}, nil
 }
 
 func (h *DialogHandler) DeleteMessage(ctx context.Context, req *v1.DeleteMessageRequest) (*v1.DeleteMessageResponse, error) {
@@ -79,7 +79,7 @@ func (h *DialogHandler) GetMessages(ctx context.Context, req *v1.GetMessagesRequ
 		result.NextCursor = proto.String(page.Cursor)
 	}
 	for _, item := range page.Messages {
-		result.Messages = append(result.Messages, messageView(item))
+		result.Messages = append(result.Messages, messageView(item, item.Author == actor))
 	}
 	return result, nil
 }
@@ -91,7 +91,7 @@ var wireModes = map[v1.MessageQueryMode]chat.HistoryMode{
 	v1.MessageQueryMode_MESSAGE_QUERY_MODE_RANGE:  chat.HistoryRange,
 }
 
-func messageView(item chat.Message) *v1.Message {
+func messageView(item chat.Message, includeSummary bool) *v1.Message {
 	view := &v1.Message{
 		Id: item.ID, ChatId: item.ChatID, AuthorId: item.Author, ClientMessageId: item.ClientID,
 		Revision: int32(item.Version), CreatedAt: timestamppb.New(item.CreatedAt),
@@ -106,12 +106,17 @@ func messageView(item chat.Message) *v1.Message {
 	} else {
 		view.Text = proto.String(item.Body)
 		view.AttachmentsLinked = true
+		if includeSummary && item.ReceiptSummary != nil {
+			view.ReceiptSummary = receiptSummaryView(*item.ReceiptSummary)
+		}
 	}
 	return view
 }
 
 func messageError(err error) error {
 	switch {
+	case errors.Is(err, chat.ErrNoReceipts):
+		return connect.NewError(connect.CodePermissionDenied, "no eligible message receipts")
 	case errors.Is(err, chat.ErrMessageAuthor):
 		return connect.NewError(connect.CodePermissionDenied, "message belongs to another author")
 	case errors.Is(err, chat.ErrMessageRevision):

@@ -26,7 +26,7 @@ Backend SHALL предоставлять следующие порты из та
 
 - `ChatRepository` — `GetMembers`, `LockGroup`, `AddMember`, `ChangeOwner`.
 - `MessageRepository` — `CreateOrGet`, `UpdateVersion`, `SoftDelete`, `ListRange`.
-- `ReceiptRepository` — `UpsertMonotonic`, `GetSummary`, `GetReadStates`.
+- `ReceiptRepository` — `UpsertMonotonic` для пакетного ACK по пользователю и чату, `GetSummary` для сводки и деталей автора, `GetReadStates` для доступных чатов пользователя.
 - `GroupUnitOfWork` — `WithinTransaction`.
 
 #### Scenario: Chat получает состав и транзакцию через разные порты
@@ -40,6 +40,12 @@ Backend SHALL предоставлять следующие порты из та
 - **GIVEN** тестовые реализации `MessageRepository` и `ReceiptRepository`
 - **WHEN** тестовый потребитель вызывает `SoftDelete` и `GetSummary` через интерфейсы
 - **THEN** код компилируется без подключения к PostgreSQL, а модуль Media этих портов не требует
+
+#### Scenario: ACK и вычисление состояний подменяются в тестах Chat
+
+- **GIVEN** тестовая реализация `ReceiptRepository`
+- **WHEN** Chat передаёт пользователя, чат, тип ACK и точный пакет ID либо запрашивает доступные ReadState пользователя
+- **THEN** результат команды и ошибки хранилища проверяются без PostgreSQL и NATS
 
 ### Requirement: Порты вложений
 

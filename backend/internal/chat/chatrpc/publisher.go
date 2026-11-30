@@ -3,6 +3,7 @@ package chatrpc
 import (
 	"context"
 	"errors"
+	"time"
 
 	"github.com/nats-io/nats.go"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -46,9 +47,9 @@ func (p *Publisher) publishMessage(ctx context.Context, change chat.MessageEvent
 	event := &v1.ServerEvent{EventId: change.ID, OccurredAt: timestamppb.New(change.At)}
 	switch change.Kind {
 	case chat.MessageCreated:
-		event.Event = &v1.ServerEvent_MessageCreated{MessageCreated: messageView(item)}
+		event.Event = &v1.ServerEvent_MessageCreated{MessageCreated: messageView(item, false)}
 	case chat.MessageUpdated:
-		event.Event = &v1.ServerEvent_MessageUpdated{MessageUpdated: messageView(item)}
+		event.Event = &v1.ServerEvent_MessageUpdated{MessageUpdated: messageView(item, false)}
 	case chat.MessageDeleted:
 		event.Event = &v1.ServerEvent_MessageDeleted{MessageDeleted: &v1.MessageDeleted{
 			ChatId: item.ChatID, MessageId: item.ID, Revision: int32(item.Version),
@@ -56,16 +57,51 @@ func (p *Publisher) publishMessage(ctx context.Context, change chat.MessageEvent
 	default:
 		return errors.New("chat: unknown message event")
 	}
-	payload, err := events.Encode(events.Publication{
-		Audience: events.Audience{ChatID: item.ChatID}, Event: event,
-	})
-	if err != nil {
-		return err
-	}
-	if err := p.conn.Publish(events.Subject, payload); err != nil {
+	if err := p.queue(events.Audience{ChatID: item.ChatID}, event); err != nil {
 		return err
 	}
 	return p.conn.FlushWithContext(ctx)
+}
+
+func (p *Publisher) PublishReceipts(ctx context.Context, chatID string, at time.Time, updates []chat.ReceiptEvent) error {
+	err := p.publishReceipts(ctx, chatID, at, updates)
+	if err != nil {
+		id, _ := requestid.FromContext(ctx)
+		p.logger.Write(logging.Record{RequestID: id, ChatID: chatID, Operation: "publish_receipts", Result: logging.ResultError})
+	}
+	return err
+}
+
+func (p *Publisher) publishReceipts(ctx context.Context, chatID string, at time.Time, updates []chat.ReceiptEvent) error {
+	if !p.conn.IsConnected() {
+		return errors.New("chat: NATS is unavailable")
+	}
+	var publishErr error
+	for _, update := range updates {
+		if err := ctx.Err(); err != nil {
+			return errors.Join(publishErr, err)
+		}
+		receipt := &v1.ReceiptUpdated{ChatId: chatID, MessageId: update.MessageID}
+		if update.Summary != nil {
+			receipt.ReceiptSummary = receiptSummaryView(*update.Summary)
+		}
+		if update.Receipt != nil {
+			receipt.Receipt = receiptView(*update.Receipt)
+		}
+		event := &v1.ServerEvent{EventId: update.ID, OccurredAt: timestamppb.New(at),
+			Event: &v1.ServerEvent_ReceiptUpdated{ReceiptUpdated: receipt}}
+		err := p.queue(events.Audience{ChatID: chatID, RecipientID: update.RecipientID}, event)
+		publishErr = errors.Join(publishErr, err)
+	}
+	return errors.Join(publishErr, p.conn.FlushWithContext(ctx))
+}
+
+func (p *Publisher) queue(audience events.Audience, event *v1.ServerEvent) error {
+	payload, err := events.Encode(events.Publication{Audience: audience, Event: event})
+	if err != nil {
+		return err
+	}
+	return p.conn.Publish(events.Subject, payload)
 }
 
 func (p *Publisher) Close() { p.conn.Close() }

@@ -86,21 +86,16 @@ func (s *Store) changeMessage(ctx context.Context, target chat.MessageTarget,
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	// Membership mutations and message writes use the same channel-first lock order.
-	var present int
-	if err := tx.QueryRow(ctx, "SELECT 1 FROM channels WHERE id = $1 FOR UPDATE", target.ChatID).Scan(&present); err != nil {
-		return chat.Message{}, false, messageAccessError(ctx, err)
-	}
-	if err := tx.QueryRow(ctx, `
-		SELECT 1 FROM channel_members WHERE channel_id = $1 AND user_id = $2 FOR SHARE`,
-		target.ChatID, target.ActorID).Scan(&present); err != nil {
-		return chat.Message{}, false, messageAccessError(ctx, err)
+	if err := lockChatMember(ctx, tx, target.ChatID, target.ActorID); err != nil {
+		return chat.Message{}, false, err
 	}
 	var message chat.Message
-	err = tx.QueryRow(ctx, "SELECT "+messageColumns+`
+	var counts []int32
+	fields := append(messageFields(&message), &counts)
+	err = tx.QueryRow(ctx, "SELECT "+messageColumns+", "+authorReceiptCounts("$3")+`
 		FROM messages m JOIN users u ON u.id = m.author_id
 		WHERE m.channel_id = $1 AND m.id = $2 FOR UPDATE OF m`,
-		target.ChatID, target.MessageID).Scan(messageFields(&message)...)
+		target.ChatID, target.MessageID, target.ActorID).Scan(fields...)
 	if err != nil {
 		return chat.Message{}, false, messageAccessError(ctx, err)
 	}
@@ -116,7 +111,23 @@ func (s *Store) changeMessage(ctx context.Context, target chat.MessageTarget,
 			return chat.Message{}, false, storageError(ctx)
 		}
 	}
+	if message.DeletedAt == nil {
+		message.ReceiptSummary = summaryFromCounts(counts)
+	}
 	return message, changed, nil
+}
+
+// Membership mutations and message writes use the same channel-first lock order.
+func lockChatMember(ctx context.Context, tx pgx.Tx, chatID, actorID string) error {
+	var present int
+	if err := tx.QueryRow(ctx, "SELECT 1 FROM channels WHERE id = $1 FOR UPDATE", chatID).Scan(&present); err != nil {
+		return messageAccessError(ctx, err)
+	}
+	if err := tx.QueryRow(ctx, `
+		SELECT 1 FROM channel_members WHERE channel_id = $1 AND user_id = $2 FOR SHARE`, chatID, actorID).Scan(&present); err != nil {
+		return messageAccessError(ctx, err)
+	}
+	return nil
 }
 
 func messageAccessError(ctx context.Context, err error) error {

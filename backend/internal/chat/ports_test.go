@@ -40,10 +40,12 @@ func (f messages) ListRange(context.Context, string, int64, int64) ([]chat.Messa
 
 type receipts struct{ err error }
 
-func (f receipts) UpsertMonotonic(context.Context, chat.Receipt) error { return f.err }
+func (f receipts) UpsertMonotonic(context.Context, chat.Acknowledgement) (chat.AckResult, error) {
+	return chat.AckResult{}, f.err
+}
 
-func (f receipts) GetSummary(context.Context, string) (chat.ReceiptSummary, error) {
-	return chat.ReceiptSummary{}, f.err
+func (f receipts) GetSummary(context.Context, chat.MessageTarget) (chat.ReceiptDetails, error) {
+	return chat.ReceiptDetails{}, f.err
 }
 
 func (f receipts) GetReadStates(context.Context, string) ([]chat.ReadState, error) {
@@ -108,7 +110,7 @@ func TestChatOwnsMessageAndReceiptPorts(t *testing.T) {
 	}
 
 	var receiptPort chat.ReceiptRepository = receipts{err: sentinel}
-	if _, err := receiptPort.GetSummary(ctx, "message"); !errors.Is(err, sentinel) {
+	if _, err := receiptPort.GetSummary(ctx, chat.MessageTarget{MessageID: "message"}); !errors.Is(err, sentinel) {
 		t.Errorf("GetSummary error = %v, want the port failure", err)
 	}
 }

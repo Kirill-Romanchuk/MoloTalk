@@ -2,8 +2,9 @@ import { create } from "@bufbuild/protobuf";
 import { HeartbeatSchema, IdentifySchema, type ServerEvent } from "@api/molotalk/v1/gateway_pb";
 
 import type { SessionActions } from "./authSession";
-import type { ClientFrame, GatewaySession, ServerFrame, SocketPort } from "./ports";
+import type { ClientFrame, GatewaySession, ReadState, ServerFrame, SocketPort } from "./ports";
 import type { Store } from "../state/store";
+import type { Message } from "@api/molotalk/v1/types_pb";
 
 interface RealtimeActions {
   selectChat(chatId: string): void;
@@ -21,6 +22,8 @@ export interface ActionDeps {
   revoke(id: string): Promise<void>;
   reconcile(history?: boolean): void;
   event?(event: ServerEvent): void;
+  ready?(states: ReadState[]): void;
+  observeMessage?(message: Message): void;
 }
 
 type Timeout = ReturnType<typeof setTimeout>;
@@ -40,7 +43,7 @@ const heartbeatTimeout = 60_000;
 const readyTimeout = 10_000;
 const maximumRememberedEvents = 512;
 
-export function createActions({ store, socket, now, session, revoke, reconcile, event: onEvent }: ActionDeps): RealtimeActions {
+export function createActions({ store, socket, now, session, revoke, reconcile, event: onEvent, ready, observeMessage }: ActionDeps): RealtimeActions {
   let active = false;
   let generation = 0;
   let attempts = 0;
@@ -142,6 +145,7 @@ export function createActions({ store, socket, now, session, revoke, reconcile, 
       const lead = Math.min(30_000, Math.max(1_000, remaining / 3));
       connection.renew = setTimeout(() => void renew(connection), Math.max(1_000, remaining - lead));
       store.update({ connection: "ready", ...(store.getState().error === "socket_error" ? { error: null } : {}) });
+      ready?.(frame.value.readStates);
       reconcile(true);
       return;
     }
@@ -153,6 +157,7 @@ export function createActions({ store, socket, now, session, revoke, reconcile, 
     remember(seen, frame.value.eventId, true);
 
     const event = frame.value.event;
+    if (event.case === "messageCreated" || event.case === "messageUpdated") observeMessage?.(event.value);
     if (event.case === "messageCreated" || event.case === "messageUpdated" || event.case === "messageDeleted") {
       const id = event.case === "messageDeleted" ? event.value.messageId : event.value.id;
       if (event.value.revision <= (revisions.get(id) ?? 0)) return;
@@ -160,7 +165,7 @@ export function createActions({ store, socket, now, session, revoke, reconcile, 
     }
     onEvent?.(frame.value);
     store.update({ lastEventType: event.case ?? null });
-    if (event.case !== "profileChanged" && event.case !== "presenceChanged") reconcile();
+    if (event.case !== "profileChanged" && event.case !== "presenceChanged" && event.case !== "receiptUpdated") reconcile();
   }
 
   async function connect(rejectedAccess?: string) {

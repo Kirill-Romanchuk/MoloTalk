@@ -5,7 +5,7 @@ import { LoginScreen } from "../features/access/LoginScreen";
 import { NotFoundScreen } from "../features/access/NotFoundScreen";
 import { ProfileScreen } from "../features/access/ProfileScreen";
 import { Composer } from "../features/composer/Composer";
-import { DialogsScreen } from "../features/dialogs/DialogsScreen";
+import { DialogsScreen, UnreadCount } from "../features/dialogs/DialogsScreen";
 import { Timeline } from "../features/timeline/Timeline";
 import type { SessionNotice } from "../state/store";
 import { useAppActions, useAppState, useDialogActions, useMessageActions } from "./AppProvider";
@@ -69,7 +69,7 @@ function ChatScreen() {
   const { chatId } = useParams<{ chatId: string }>();
   const dialogActions = useDialogActions();
   const messageActions = useMessageActions();
-  const { dialogCard, dialogVersion } = useAppState();
+  const { dialogCard, dialogVersion, unreadCounts } = useAppState();
   const selected = dialogCard.chat?.id === chatId ? dialogCard.chat : null;
 
   useEffect(() => {
@@ -86,7 +86,7 @@ function ChatScreen() {
       <section className="chat-content" aria-label="Открытый диалог">
         {selected ? (
           <>
-            <h2>{selected.title}</h2>
+            <h2>{selected.title} <UnreadCount count={unreadCounts[selected.id] ?? selected.unreadCount} /></h2>
             <Timeline chatId={selected.id} />
             <Composer chatId={selected.id} />
           </>

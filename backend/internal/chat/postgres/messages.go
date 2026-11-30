@@ -112,10 +112,12 @@ func lockMembers(ctx context.Context, tx pgx.Tx, chatID, authorID string) ([]str
 func findMessage(ctx context.Context, tx pgx.Tx, input chat.TextInsert) (chat.Message, string, error) {
 	var message chat.Message
 	var hash string
-	err := tx.QueryRow(ctx, "SELECT "+messageColumns+`, m.request_hash
+	var counts []int32
+	err := tx.QueryRow(ctx, "SELECT "+messageColumns+", "+authorReceiptCounts("$2")+`, m.request_hash
 		FROM messages m JOIN users u ON u.id = m.author_id
 		WHERE m.channel_id = $1 AND m.author_id = $2 AND m.client_message_id = $3`,
-		input.ChatID, input.Author, input.ClientID).Scan(append(messageFields(&message), &hash)...)
+		input.ChatID, input.Author, input.ClientID).Scan(append(messageFields(&message), &counts, &hash)...)
+	message.ReceiptSummary = summaryFromCounts(counts)
 	return message, hash, err
 }
 
@@ -148,7 +150,7 @@ func (s *Store) ReadMessages(ctx context.Context, position chat.HistoryPosition)
 	query := `SELECT m.id::text, COALESCE(m.channel_id::text,''), COALESCE(m.author_id::text,''),
 		COALESCE(m.client_message_id::text,''), CASE WHEN m.deleted_at IS NULL THEN COALESCE(m.text,'') ELSE '' END,
 		COALESCE(m.revision,0), COALESCE(m.created_at,'epoch'::timestamptz),
-		m.edited_at, m.deleted_at, COALESCE(u.display_name,''), u.avatar_attachment_id::text
+		m.edited_at, m.deleted_at, COALESCE(u.display_name,''), u.avatar_attachment_id::text,` + authorReceiptCounts("$2") + `
 		FROM channel_members mine
 		LEFT JOIN LATERAL (
 			SELECT * FROM messages WHERE channel_id = $1` + predicates.String() + `
@@ -169,13 +171,15 @@ func (s *Store) ReadMessages(ctx context.Context, position chat.HistoryPosition)
 		hasAccess = true
 		var message chat.Message
 		var id *string
-		fields := messageFields(&message)
+		var counts []int32
+		fields := append(messageFields(&message), &counts)
 		fields[0] = &id
 		if err := rows.Scan(fields...); err != nil {
 			return nil, storageError(ctx)
 		}
 		if id != nil {
 			message.ID = *id
+			message.ReceiptSummary = summaryFromCounts(counts)
 			messages = append(messages, message)
 		}
 	}

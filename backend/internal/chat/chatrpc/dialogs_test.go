@@ -64,6 +64,22 @@ func (s *service) DeleteMessage(_ context.Context, target chat.MessageTarget) (c
 	return chat.Message{}, chat.ErrMessageAuthor
 }
 
+func (s *service) ConfirmDelivery(context.Context, string, string, []string) error {
+	return chat.ErrNoReceipts
+}
+
+func (s *service) MarkRead(context.Context, string, string, []string) (chat.ReadState, error) {
+	return chat.ReadState{}, chat.ErrNoReceipts
+}
+
+func (s *service) GetMessageReceipts(context.Context, chat.MessageTarget) (chat.ReceiptDetails, error) {
+	return chat.ReceiptDetails{}, chat.ErrMessageAuthor
+}
+
+func (s *service) GetReadStates(context.Context, string) ([]chat.ReadState, error) {
+	return []chat.ReadState{{ChatID: id}}, nil
+}
+
 func TestPublicChatTransportUsesVerifiedActor(t *testing.T) {
 	t.Parallel()
 	s := &service{}
@@ -133,6 +149,22 @@ func TestPublicChatTransportUsesVerifiedActor(t *testing.T) {
 			t.Fatalf("%s status=%d body=%s", example.method, status, body)
 		}
 	}
+	ack := `{"chatId":"` + id + `","messageIds":["` + peer + `"]}`
+	for _, method := range []string{"ConfirmDelivery", "MarkRead"} {
+		if status, _ := post(method, "invalid", ack); status != http.StatusUnauthorized {
+			t.Fatalf("%s allowed an invalid token: status=%d", method, status)
+		}
+		if status, body := post(method, "valid", ack); status != http.StatusForbidden || !strings.Contains(body, "permission_denied") {
+			t.Fatalf("%s status=%d body=%s", method, status, body)
+		}
+	}
+	if status, _ := post("GetMessageReceipts", "valid", message+`}`); status != http.StatusForbidden {
+		t.Fatalf("receipt details exposed: status=%d", status)
+	}
+	if status, body := post("GetReadStates", "valid", `{}`); status != http.StatusOK || !strings.Contains(body, id) {
+		t.Fatalf("read states status=%d body=%s", status, body)
+	}
+
 	wantTarget := chat.MessageTarget{ActorID: actor, ChatID: id, MessageID: peer}
 	if s.edited.MessageTarget != wantTarget || s.edited.ExpectedRevision != 2 || s.edited.Text == nil || *s.edited.Text != "next" || s.deleted != wantTarget {
 		t.Fatalf("mutation did not use the verified actor and request fields: edit=%+v delete=%+v", s.edited, s.deleted)

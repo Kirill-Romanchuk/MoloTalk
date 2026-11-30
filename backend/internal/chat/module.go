@@ -23,35 +23,17 @@ type Member struct {
 
 // Message — сообщение чата.
 type Message struct {
-	ID            string
-	ChatID        string
-	Author        string
-	ClientID      string
-	Body          string
-	Version       int
-	CreatedAt     time.Time
-	EditedAt      *time.Time
-	DeletedAt     *time.Time
-	AuthorProfile Member
-}
-
-// Receipt — подтверждение прочтения.
-type Receipt struct {
-	MessageID string
-	AccountID string
-	ReadAt    time.Time
-}
-
-// ReceiptSummary — сводка подтверждений сообщения.
-type ReceiptSummary struct {
-	Read  int
-	Total int
-}
-
-// ReadState — состояние прочтения участника.
-type ReadState struct {
-	AccountID string
-	MessageID string
+	ID             string
+	ChatID         string
+	Author         string
+	ClientID       string
+	Body           string
+	Version        int
+	CreatedAt      time.Time
+	EditedAt       *time.Time
+	DeletedAt      *time.Time
+	AuthorProfile  Member
+	ReceiptSummary *ReceiptSummary
 }
 
 // ChatRepository хранит состав чата.
@@ -70,13 +52,6 @@ type MessageRepository interface {
 	ListRange(ctx context.Context, chatID string, from, to int64) ([]Message, error)
 }
 
-// ReceiptRepository хранит подтверждения прочтения.
-type ReceiptRepository interface {
-	UpsertMonotonic(ctx context.Context, receipt Receipt) error
-	GetSummary(ctx context.Context, messageID string) (ReceiptSummary, error)
-	GetReadStates(ctx context.Context, chatID string) ([]ReadState, error)
-}
-
 // GroupUnitOfWork выполняет группу операций в одной транзакции.
 type GroupUnitOfWork interface {
 	WithinTransaction(ctx context.Context, fn func(ctx context.Context) error) error
@@ -84,18 +59,19 @@ type GroupUnitOfWork interface {
 
 // Deps задаёт зависимости модуля Chat.
 type Deps struct {
-	Dialogs    DialogRepository
-	Texts      TextRepository
-	Events     MessageEvents
-	Access     DialogAccessRepository
-	CursorKey  []byte
-	Chats      ChatRepository
-	Messages   MessageRepository
-	Receipts   ReceiptRepository
-	UnitOfWork GroupUnitOfWork
-	Chooser    chooser.MemberChooser
-	Clock      clock.Clock
-	IDs        idgen.IDGenerator
+	Dialogs       DialogRepository
+	Texts         TextRepository
+	Events        MessageEvents
+	Access        DialogAccessRepository
+	CursorKey     []byte
+	Chats         ChatRepository
+	Messages      MessageRepository
+	Receipts      ReceiptRepository
+	ReceiptEvents ReceiptEvents
+	UnitOfWork    GroupUnitOfWork
+	Chooser       chooser.MemberChooser
+	Clock         clock.Clock
+	IDs           idgen.IDGenerator
 }
 
 // Module — прикладной модуль Chat.

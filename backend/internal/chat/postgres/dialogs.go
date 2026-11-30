@@ -39,36 +39,37 @@ func (s *Store) IsMember(ctx context.Context, actorID, dialogID string) (bool, e
 	return member, nil
 }
 
-// The caller is already a current member. Authored and deleted messages are excluded from unread.
+// Compute state from the viewer's original receipt rows for live messages.
 const readStateJoin = `
 	JOIN LATERAL (
 		SELECT max(msg.id) FILTER (WHERE receipt.read_at IS NOT NULL) AS read_id,
-		       least(count(*) FILTER (WHERE msg.author_id <> $1 AND receipt.read_at IS NULL), 2147483647)::int AS unread
-		FROM messages msg
-		LEFT JOIN message_receipts receipt ON receipt.message_id = msg.id AND receipt.user_id = $1
-		WHERE msg.channel_id = c.id AND msg.deleted_at IS NULL
+		       least(count(*) FILTER (WHERE receipt.read_at IS NULL), 2147483647)::int AS unread
+		FROM message_receipts receipt
+		JOIN messages msg ON msg.id = receipt.message_id
+		WHERE receipt.user_id = $1 AND msg.channel_id = c.id AND msg.deleted_at IS NULL
 	) state ON true`
 
-func (s *Store) DialogReadStates(ctx context.Context, actorID string) ([]chat.DialogReadState, error) {
-	rows, err := s.pool.Query(ctx, `
-		SELECT c.id::text, state.read_id::text, state.unread
-		FROM channels c
-		JOIN channel_members mine ON mine.channel_id = c.id AND mine.user_id = $1
-	`+readStateJoin+`
-		ORDER BY c.id`, actorID)
+const readStatesSelect = `
+	SELECT c.id::text, state.read_id::text, state.unread
+	FROM channels c
+	JOIN channel_members mine ON mine.channel_id = c.id AND mine.user_id = $1
+` + readStateJoin
+
+func (s *Store) GetReadStates(ctx context.Context, actorID string) ([]chat.ReadState, error) {
+	rows, err := s.pool.Query(ctx, readStatesSelect+" ORDER BY c.id", actorID)
 	if err != nil {
 		return nil, storageError(ctx)
 	}
 	defer rows.Close()
-	states := make([]chat.DialogReadState, 0)
+	states := make([]chat.ReadState, 0)
 	for rows.Next() {
-		var state chat.DialogReadState
+		var state chat.ReadState
 		if err := rows.Scan(&state.ChatID, &state.LastReadMessageID, &state.UnreadCount); err != nil {
 			return nil, storageError(ctx)
 		}
 		states = append(states, state)
 	}
-	if err := rows.Err(); err != nil {
+	if rows.Err() != nil {
 		return nil, storageError(ctx)
 	}
 	return states, nil

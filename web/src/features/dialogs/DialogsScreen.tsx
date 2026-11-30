@@ -4,7 +4,7 @@ import { Link, useNavigate } from "react-router-dom";
 import { useAppActions, useAppState, useDialogActions } from "../../app/AppProvider";
 
 export function DialogsScreen() {
-  const { chats, selectedChatId, dialogList, dialogSearch, directChatStatus, dialogVersion } = useAppState();
+  const { chats, selectedChatId, dialogList, dialogSearch, directChatStatus, dialogVersion, unreadCounts } = useAppState();
   const actions = useAppActions();
   const dialogActions = useDialogActions();
   const navigate = useNavigate();
@@ -78,6 +78,7 @@ export function DialogsScreen() {
                   <Link to={`/chats/${chat.id}`} onClick={() => actions.selectChat(chat.id)} aria-current={chat.id === selectedChatId ? "page" : undefined}>
                     {chat.title}
                   </Link>
+                  <UnreadCount count={unreadCounts[chat.id] ?? chat.unreadCount} />
                 </li>
               ))}
             </ul>
@@ -91,4 +92,9 @@ export function DialogsScreen() {
       )}
     </section>
   );
+}
+
+
+export function UnreadCount({ count = 0 }: { count?: number }) {
+  return count > 0 ? <span className="unread-count" aria-label={`Непрочитанные сообщения: ${count}`}>{count}</span> : null;
 }

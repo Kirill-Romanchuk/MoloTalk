@@ -2,16 +2,20 @@ import { createClient, Code, ConnectError, type Transport } from "@connectrpc/co
 import { create } from "@bufbuild/protobuf";
 import { timestampMs } from "@bufbuild/protobuf/wkt";
 import { ChatService, GetMessagesRequestSchema } from "@api/molotalk/v1/chat_pb";
-import { MessageQueryMode, type Message } from "@api/molotalk/v1/types_pb";
+import { MessageQueryMode, type Message, type ReceiptSummary as WireReceiptSummary } from "@api/molotalk/v1/types_pb";
 
-import type { ChatMessage } from "../state/store";
-import type { DialogSession, MessageApi } from "./ports";
+import type { ChatMessage, ReceiptSummary } from "../state/store";
+import type { DialogSession, MessageApi, ReceiptApi } from "./ports";
 
 const modes = {
   before: MessageQueryMode.BEFORE,
   after: MessageQueryMode.AFTER,
   range: MessageQueryMode.RANGE,
 } as const;
+
+export function receiptSummaryFromWire(summary: WireReceiptSummary): ReceiptSummary {
+  return { recipients: summary.recipientCount, delivered: summary.deliveredCount, read: summary.readCount };
+}
 
 export function messageFromWire(message: Message): ChatMessage {
   return {
@@ -25,10 +29,11 @@ export function messageFromWire(message: Message): ChatMessage {
     deleted: message.deletedAt !== undefined,
     createdAt: message.createdAt ? timestampMs(message.createdAt) : 0,
     editedAt: message.editedAt ? timestampMs(message.editedAt) : undefined,
+    receiptSummary: message.receiptSummary && receiptSummaryFromWire(message.receiptSummary),
   };
 }
 
-export function createMessageApi(transport: Transport, session: () => Promise<DialogSession | null>): MessageApi {
+export function createMessageApi(transport: Transport, session: () => Promise<DialogSession | null>): MessageApi & ReceiptApi {
   const client = createClient(ChatService, transport);
   async function authorized(signal?: AbortSignal) {
     const current = await session();
@@ -49,6 +54,18 @@ export function createMessageApi(transport: Transport, session: () => Promise<Di
     async remove(chatId, messageId) {
       const response = await client.deleteMessage({ chatId, messageId }, await authorized());
       return { id: response.messageId, revision: response.revision };
+    },
+    async confirmDelivery(chatId, messageIds, signal) {
+      await client.confirmDelivery({ chatId, messageIds }, await authorized(signal));
+    },
+    async markRead(chatId, messageIds, signal) {
+      const { readState } = await client.markRead({ chatId, messageIds }, await authorized(signal));
+      if (!readState) throw new ConnectError("read state missing", Code.DataLoss);
+      return readState;
+    },
+    async getReadStates(signal) {
+      const { states } = await client.getReadStates({}, await authorized(signal));
+      return states;
     },
     async read(chatId, query, signal) {
       const request = create(GetMessagesRequestSchema, { chatId, limit: 50 });

@@ -69,6 +69,7 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 	store := postgres.New(pool)
 	var publisher *chatrpc.Publisher
 	var events chat.MessageEvents
+	var receiptEvents chat.ReceiptEvents
 	if address := os.Getenv("CHAT_NATS_URL"); address != "" {
 		publisher, err = chatrpc.OpenPublisher(address, logging.New(os.Stdout, config.Chat.Name))
 		if err != nil {
@@ -76,10 +77,11 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 			return bootstrap.Application{}, err
 		}
 		events = publisher
+		receiptEvents = publisher
 	}
 	module := chat.New(chat.Deps{
 		Dialogs: store, Texts: store, Events: events, Access: store, CursorKey: cursorKey,
-		Clock: clk, IDs: idgen.NewSystem(clk),
+		Clock: clk, IDs: idgen.NewSystem(clk), Receipts: store, ReceiptEvents: receiptEvents,
 	})
 	app := bootstrap.Application{
 		Readiness: []httpserver.ReadinessCheck{store},

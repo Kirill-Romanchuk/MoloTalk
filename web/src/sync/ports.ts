@@ -72,6 +72,18 @@ export interface MessageApi {
   read(chatId: string, query: MessageQuery, signal: AbortSignal): Promise<MessagePage>;
 }
 
+export interface ReceiptApi {
+  confirmDelivery(chatId: string, ids: string[], signal: AbortSignal): Promise<void>;
+  markRead(chatId: string, ids: string[], signal: AbortSignal): Promise<ReadState>;
+  getReadStates(signal: AbortSignal): Promise<ReadState[]>;
+}
+
+export interface ReadState {
+  chatId: string;
+  lastReadMessageId?: string;
+  unreadCount: number;
+}
+
 // Серверные кадры Gateway: всё, что браузер получает от сервера, кроме ошибок.
 export type ServerFrame = Extract<
   GatewayEnvelope["payload"],

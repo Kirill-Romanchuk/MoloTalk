@@ -11,7 +11,7 @@ import (
 
 type AccessService interface {
 	CheckChatAccess(context.Context, string, string, *string) (bool, error)
-	GetUserChatIds(context.Context, string) ([]chat.DialogReadState, error)
+	GetUserChatIds(context.Context, string) ([]chat.ReadState, error)
 }
 
 // InternalHandler is mounted only on the internal RPC server, which verifies the caller.
@@ -43,9 +43,7 @@ func (h *InternalHandler) GetUserChatIds(ctx context.Context, req *internalv1.Ge
 	}
 	for _, state := range states {
 		result.ChatIds = append(result.ChatIds, state.ChatID)
-		result.ReadStates = append(result.ReadStates, &v1.ReadState{
-			ChatId: state.ChatID, LastReadMessageId: state.LastReadMessageID, UnreadCount: state.UnreadCount,
-		})
+		result.ReadStates = append(result.ReadStates, readStateView(state))
 	}
 	return result, nil
 }

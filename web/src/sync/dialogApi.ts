@@ -62,5 +62,5 @@ function summary(chat: Chat | undefined, userId: string): ChatSummary {
   const title = kind === "group"
     ? (chat.name ?? "Групповой диалог")
     : (chat.members.find(({ user }) => user && user.id !== userId)?.user?.displayName ?? "Личный диалог");
-  return { id: chat.id, title, kind, lastMessageId: chat.lastMessageId };
+  return { id: chat.id, title, kind, lastMessageId: chat.lastMessageId, unreadCount: chat.unreadCount };
 }

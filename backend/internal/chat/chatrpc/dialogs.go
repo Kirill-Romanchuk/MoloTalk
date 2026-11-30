@@ -23,6 +23,10 @@ type ChatService interface {
 	EditMessage(context.Context, chat.TextEdit) (chat.Message, error)
 	DeleteMessage(context.Context, chat.MessageTarget) (chat.Message, error)
 	GetMessages(context.Context, string, chat.HistoryRequest) (chat.MessagePage, error)
+	ConfirmDelivery(context.Context, string, string, []string) error
+	MarkRead(context.Context, string, string, []string) (chat.ReadState, error)
+	GetMessageReceipts(context.Context, chat.MessageTarget) (chat.ReceiptDetails, error)
+	GetReadStates(context.Context, string) ([]chat.ReadState, error)
 }
 
 // VerifyToken returns the user from a verified access token.

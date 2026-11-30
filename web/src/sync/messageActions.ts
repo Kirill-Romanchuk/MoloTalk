@@ -71,7 +71,9 @@ function accessDenied(error: unknown) {
   return code === Code.Unauthenticated || code === Code.PermissionDenied || code === Code.NotFound;
 }
 
-export function createMessageActions(store: Store, api: MessageApi, newId = clientMessageId) {
+export function createMessageActions(
+  store: Store, api: MessageApi, newId = clientMessageId, observe?: (items: ChatMessage[], summariesOnly?: boolean) => void,
+) {
   let current: Window | undefined;
   let session = 0;
 
@@ -156,6 +158,8 @@ export function createMessageActions(store: Store, api: MessageApi, newId = clie
       const merged = merge(messages, existing, concurrent).map((item) => withDeletion(window, item));
       window.floor = nextFloor;
       window.loaded = true;
+      observe?.(messages, true);
+      observe?.(merged);
       store.update({ history: { chatId: window.id, items: merged, status: "ready", paging: false, hasEarlier: nextFloor !== null } });
     } catch (error) {
       if (current !== window || signal.aborted) return;
@@ -225,7 +229,10 @@ export function createMessageActions(store: Store, api: MessageApi, newId = clie
       if (!window || window.id !== id || !validEditText(text)) return "failed";
       try {
         const message = await api.edit(id, messageId, expectedRevision, text);
-        if (current === window) putInWindow(message);
+        if (current === window) {
+          observe?.([message]);
+          putInWindow(message);
+        }
         return "saved";
       } catch (error) {
         const code = ConnectError.from(error).code;
@@ -263,6 +270,7 @@ export function createMessageActions(store: Store, api: MessageApi, newId = clie
         const message = await api.send(id, key, draft.text);
         if (session !== version) return;
         replaceDraft(id, emptyDraft);
+        observe?.([message]);
         putInWindow(message);
       } catch {
         if (session === version) {

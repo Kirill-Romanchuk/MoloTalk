@@ -33,6 +33,7 @@ func (a *authPort) CheckSession(context.Context, gateway.Session) (bool, error) 
 }
 
 type chatPort struct {
+	allowBob    atomic.Bool
 	denied      atomic.Bool
 	unavailable atomic.Bool
 }
@@ -41,14 +42,14 @@ func (c *chatPort) GetSnapshot(_ context.Context, user string) (gateway.Snapshot
 	if c.unavailable.Load() {
 		return gateway.Snapshot{}, errors.New("Chat unavailable")
 	}
-	if user != alice {
+	if user != alice && !(user == bob && c.allowBob.Load()) {
 		return gateway.Snapshot{}, nil
 	}
 	return gateway.Snapshot{ChatIDs: []string{chat}, ReadStates: []gateway.ReadState{{ChatID: chat, UnreadCount: 2}}}, nil
 }
 
 func (c *chatPort) CheckAccess(_ context.Context, chatID, user string) (bool, error) {
-	return chatID == chat && user == alice && !c.denied.Load(), nil
+	return chatID == chat && (user == alice || user == bob && c.allowBob.Load()) && !c.denied.Load(), nil
 }
 
 type app struct {

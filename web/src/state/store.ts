@@ -3,6 +3,7 @@ export interface ChatSummary {
   title: string;
   kind: "direct" | "group";
   lastMessageId?: string;
+  unreadCount?: number;
 }
 
 export interface Profile {
@@ -17,6 +18,12 @@ export type SessionNotice = "session_expired" | "session_unavailable" | "logout_
 
 export type DialogRequestStatus = "idle" | "loading" | "ready" | "error" | "unauthenticated" | "not_found";
 
+export interface ReceiptSummary {
+  recipients: number;
+  delivered: number;
+  read: number;
+}
+
 export interface ChatMessage {
   id: string;
   chatId: string;
@@ -28,6 +35,7 @@ export interface ChatMessage {
   deleted: boolean;
   createdAt: number;
   editedAt?: number;
+  receiptSummary?: ReceiptSummary;
 }
 
 export interface MessageDraft {
@@ -63,6 +71,8 @@ export interface AppState {
   messages: Record<string, string[]>;
   history: MessageHistory;
   drafts: Record<string, MessageDraft>;
+  receiptSummaries: Record<string, ReceiptSummary>;
+  unreadCounts: Record<string, number>;
   lastEventType: string | null;
   error: string | null;
 }
@@ -87,6 +97,8 @@ function cloneState(state: AppState): AppState {
     dialogCard: { ...state.dialogCard, chat: state.dialogCard.chat ? { ...state.dialogCard.chat } : null },
     dialogSearch: { ...state.dialogSearch, users: state.dialogSearch.users.map((user) => ({ ...user })) },
     history: { ...state.history, items: state.history.items.map((item) => ({ ...item })) },
+    receiptSummaries: { ...state.receiptSummaries },
+    unreadCounts: { ...state.unreadCounts },
     drafts: Object.fromEntries(Object.entries(state.drafts).map(([id, draft]) => [
       id, { ...draft, pending: draft.pending ? { ...draft.pending } : undefined },
     ])),
@@ -114,6 +126,8 @@ export function createInitialState(overrides: Partial<AppState> = {}): AppState 
     messages: {},
     history: emptyHistory(),
     drafts: {},
+    receiptSummaries: {},
+    unreadCounts: {},
     lastEventType: null,
     error: null,
     ...overrides,

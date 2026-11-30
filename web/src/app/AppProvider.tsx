@@ -38,3 +38,7 @@ export function useDialogActions() {
 export function useMessageActions() {
   return useApp().messageActions;
 }
+
+export function useReceiptActions() {
+  return useApp().receiptActions;
+}

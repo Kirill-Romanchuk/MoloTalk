@@ -61,15 +61,8 @@ type DialogRepository interface {
 	ListDialogs(ctx context.Context, actorID string, after *DialogPosition, limit int) ([]Dialog, error)
 }
 
-type DialogReadState struct {
-	ChatID            string
-	LastReadMessageID *string
-	UnreadCount       int32
-}
-
 type DialogAccessRepository interface {
 	IsMember(ctx context.Context, actorID, dialogID string) (bool, error)
-	DialogReadStates(ctx context.Context, actorID string) ([]DialogReadState, error)
 }
 
 func (m *Module) CheckChatAccess(ctx context.Context, actorID, dialogID string, attachmentID *string) (bool, error) {
@@ -86,14 +79,8 @@ func (m *Module) CheckChatAccess(ctx context.Context, actorID, dialogID string, 
 	return m.deps.Access.IsMember(ctx, actorID, dialogID)
 }
 
-func (m *Module) GetUserChatIds(ctx context.Context, actorID string) ([]DialogReadState, error) {
-	if !validDialogID(actorID) {
-		return nil, ErrInvalidDialogInput
-	}
-	if m.deps.Access == nil {
-		return nil, ErrDialogUnavailable
-	}
-	return m.deps.Access.DialogReadStates(ctx, actorID)
+func (m *Module) GetUserChatIds(ctx context.Context, actorID string) ([]ReadState, error) {
+	return m.GetReadStates(ctx, actorID)
 }
 
 func (m *Module) CreateDirectChat(ctx context.Context, actorID, peerID string) (Dialog, error) {

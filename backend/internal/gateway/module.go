@@ -96,10 +96,13 @@ type Limits struct {
 	QueueSize        int
 }
 
+// One ACK request may publish up to 100 individual receipts to an authorized connection.
+const defaultQueueSize = 128
+
 func DefaultLimits() Limits {
 	return Limits{IdentifyTimeout: 5 * time.Second, HeartbeatTimeout: time.Minute,
 		SessionInterval: 15 * time.Second, RPCDeadline: 2 * time.Second,
-		WriteDeadline: 5 * time.Second, QueueSize: 32}
+		WriteDeadline: 5 * time.Second, QueueSize: defaultQueueSize}
 }
 
 type Module struct {

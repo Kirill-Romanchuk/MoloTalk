@@ -200,3 +200,15 @@ body {
   width: 100%;
   resize: vertical;
 }
+
+.unread-count {
+  display: inline-block;
+  min-width: 1.5em;
+  padding: 0.04rem 0.3rem;
+  margin-inline-start: 0.4rem;
+  border-radius: 0.65rem;
+  background: #e0eaff;
+  color: #233a72;
+  font-size: 0.82rem;
+  text-align: center;
+}

@@ -1,7 +1,7 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 
-import { useAppState, useMessageActions } from "../../app/AppProvider";
-import type { ChatMessage } from "../../state/store";
+import { useAppState, useMessageActions, useReceiptActions } from "../../app/AppProvider";
+import type { ChatMessage, ReceiptSummary } from "../../state/store";
 import { validEditText } from "../../sync/messageActions";
 
 const timeLabel = new Intl.DateTimeFormat("ru", { hour: "2-digit", minute: "2-digit" });
@@ -12,7 +12,15 @@ interface EditDraft {
   problem?: "conflict" | "failed";
 }
 
-function MessageRow({ item, own }: { item: ChatMessage; own: boolean }) {
+function statusLabel(summary: ReceiptSummary | undefined) {
+  if (summary?.recipients) {
+    if (summary.read === summary.recipients) return "Прочитано";
+    if (summary.delivered === summary.recipients) return "Доставлено";
+  }
+  return "Отправлено";
+}
+
+function MessageRow({ item, own, summary }: { item: ChatMessage; own: boolean; summary?: ReceiptSummary }) {
   const messages = useMessageActions();
   const [draft, setDraft] = useState<EditDraft>();
   const [pending, setPending] = useState(false);
@@ -42,6 +50,7 @@ function MessageRow({ item, own }: { item: ChatMessage; own: boolean }) {
         <strong>{own ? "Вы" : item.authorName}</strong>
         <time dateTime={new Date(item.createdAt).toISOString()}>{timeLabel.format(item.createdAt)}</time>
         {item.editedAt !== undefined && <small>изменено</small>}
+        {own && <small className="receipt-status" role="status">{statusLabel(summary)}</small>}
       </div>
       <p>{item.text}</p>
       {own && (draft ? (
@@ -76,7 +85,8 @@ function MessageRow({ item, own }: { item: ChatMessage; own: boolean }) {
 }
 
 export function Timeline({ chatId }: { chatId: string }) {
-  const { history, profile } = useAppState();
+  const { history, profile, receiptSummaries } = useAppState();
+  const receiptActions = useReceiptActions();
   const messages = useMessageActions();
   const scroller = useRef<HTMLDivElement>(null);
   const anchor = useRef<{ id: string; top: number } | null>(null);
@@ -96,6 +106,33 @@ export function Timeline({ chatId }: { chatId: string }) {
       view.scrollTop = view.scrollHeight;
     }
   }, [history.items, history.paging]);
+
+  useEffect(() => {
+    const viewport = scroller.current;
+    const actor = profile?.id;
+    if (!active || !viewport || !actor || typeof IntersectionObserver === "undefined") return;
+    const incoming = new Set(history.items.filter((item) => !item.deleted && item.authorId !== actor).map((item) => item.id));
+    const inView = new Set<string>();
+    const report = () => receiptActions.setVisible(chatId, document.hidden ? [] : [...inView]);
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        const id = (entry.target as HTMLElement).dataset.messageId;
+        if (!id) continue;
+        if (entry.isIntersecting && entry.intersectionRatio > 0) inView.add(id);
+        else inView.delete(id);
+      }
+      report();
+    }, { root: viewport });
+    for (const row of viewport.querySelectorAll<HTMLElement>("[data-message-id]")) {
+      if (row.dataset.messageId && incoming.has(row.dataset.messageId)) observer.observe(row);
+    }
+    document.addEventListener("visibilitychange", report);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", report);
+      receiptActions.setVisible(chatId, []);
+    };
+  }, [active, chatId, history.items, profile?.id, receiptActions]);
 
   function loadEarlier() {
     const view = scroller.current;
@@ -128,7 +165,8 @@ export function Timeline({ chatId }: { chatId: string }) {
             {active && history.status === "ready" && visible.length === 0 ? <p>В этом диалоге пока нет сообщений.</p> : null}
             <ol className="message-list">
               {visible.map((item) => (
-                <MessageRow key={item.id} item={item} own={item.authorId === profile?.id} />
+                <MessageRow key={item.id} item={item} own={item.authorId === profile?.id}
+                  summary={receiptSummaries[item.id]} />
               ))}
             </ol>
           </div>
