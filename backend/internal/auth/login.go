@@ -54,7 +54,7 @@ func (m *Module) Login(ctx context.Context, input LoginInput) (TokenPair, error)
 		return TokenPair{}, err
 	}
 
-	var profile Profile
+	var verified LoginCredentials
 	result, err := m.deps.LoginAttempts.CheckAndRecordAttempt(
 		ctx, sha256.Sum256([]byte(identifier)), m.deps.Clock.Now,
 		func(ctx context.Context, reader LoginCredentialsReader) (bool, error) {
@@ -65,7 +65,7 @@ func (m *Module) Login(ctx context.Context, input LoginInput) (TokenPair, error)
 			if err != nil {
 				return false, err
 			}
-			profile = credentials.Profile
+			verified = credentials
 			return m.deps.Hasher.Verify(ctx, input.Password, credentials.PasswordHash)
 		},
 	)
@@ -76,11 +76,11 @@ func (m *Module) Login(ctx context.Context, input LoginInput) (TokenPair, error)
 	case LoginLimited:
 		return TokenPair{}, ErrLoginLimited
 	case LoginAccepted:
-		session, pair, err := m.prepareSession(ctx, profile)
+		session, pair, err := m.prepareSession(ctx, verified.Profile)
 		if err != nil {
 			return TokenPair{}, err
 		}
-		if err := m.deps.Sessions.CreateSession(ctx, session); err != nil {
+		if err := m.deps.Sessions.CreateSession(ctx, session, verified.PasswordHash); err != nil {
 			return TokenPair{}, err
 		}
 		return pair, nil

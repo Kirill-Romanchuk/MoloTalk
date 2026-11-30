@@ -30,8 +30,11 @@ func OpenBroker(address string, publish func(gateway.Event)) (*Broker, error) {
 		if err != nil {
 			return
 		}
-		publish(gateway.Event{ChatID: publication.Audience.ChatID, RecipientID: publication.Audience.RecipientID,
-			FormerMemberID: publication.Audience.FormerMemberID, Payload: event})
+		publish(gateway.Event{
+			ChatID: publication.Audience.ChatID, RecipientID: publication.Audience.RecipientID,
+			FormerMemberID: publication.Audience.FormerMemberID, ProfileOwnerID: publication.Audience.ProfileOwnerID,
+			Payload: event,
+		})
 	})
 	if err != nil {
 		conn.Close()

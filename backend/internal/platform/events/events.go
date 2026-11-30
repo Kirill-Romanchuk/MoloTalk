@@ -19,6 +19,7 @@ type Audience struct {
 	ChatID         string `json:"chatId,omitempty"`
 	RecipientID    string `json:"recipientId,omitempty"`
 	FormerMemberID string `json:"formerMemberId,omitempty"`
+	ProfileOwnerID string `json:"profileOwnerId,omitempty"`
 }
 
 type Publication struct {
@@ -67,7 +68,7 @@ func (p Publication) validate() error {
 	if p.Event == nil || protovalidate.Validate(p.Event) != nil {
 		return errors.New("invalid server event")
 	}
-	for _, id := range [...]string{p.Audience.ChatID, p.Audience.RecipientID, p.Audience.FormerMemberID} {
+	for _, id := range [...]string{p.Audience.ChatID, p.Audience.RecipientID, p.Audience.FormerMemberID, p.Audience.ProfileOwnerID} {
 		if id == "" {
 			continue
 		}
@@ -76,7 +77,7 @@ func (p Publication) validate() error {
 			return errors.New("invalid event audience")
 		}
 	}
-	var chatID, affected string
+	var chatID, affected, profileOwner string
 	var personal bool
 	switch event := p.Event.Event.(type) {
 	case *v1.ServerEvent_MessageCreated:
@@ -95,12 +96,14 @@ func (p Publication) validate() error {
 		if receipt := event.ReceiptUpdated.GetReceipt(); receipt != nil && p.Audience.RecipientID != receipt.GetUserId() {
 			return errors.New("receipt audience does not match the receipt user")
 		}
-	case *v1.ServerEvent_ProfileChanged, *v1.ServerEvent_PresenceChanged:
+	case *v1.ServerEvent_ProfileChanged:
+		profileOwner = event.ProfileChanged.GetId()
+	case *v1.ServerEvent_PresenceChanged:
 		personal = true
 	default:
 		return errors.New("unknown server event")
 	}
-	if p.Audience.ChatID != chatID || personal != (p.Audience.RecipientID != "") ||
+	if p.Audience.ChatID != chatID || p.Audience.ProfileOwnerID != profileOwner || personal != (p.Audience.RecipientID != "") ||
 		(p.Audience.FormerMemberID != "" && p.Audience.FormerMemberID != affected) {
 		return errors.New("event audience does not match the payload")
 	}

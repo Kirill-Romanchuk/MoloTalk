@@ -76,7 +76,9 @@ type Event struct {
 	ChatID         string
 	RecipientID    string
 	FormerMemberID string
+	ProfileOwnerID string
 	Payload        []byte
+	profileChats   []string
 }
 
 type Deps struct {
@@ -277,7 +279,6 @@ func (p *peer) identify(raw string) bool {
 		p.cancel(CloseError(CloseRevoked))
 		return false
 	}
-
 	ctx, cancel = context.WithTimeout(p.ctx, m.limits.RPCDeadline)
 	snapshot, err := m.deps.Chats.GetSnapshot(ctx, session.AccountID)
 	cancel()
@@ -310,6 +311,26 @@ func (p *peer) identify(raw string) bool {
 	}
 	p.offer(queued{owner: p.current, frame: Outbound{Ready: &Ready{UserID: session.AccountID, Snapshot: snapshot}}})
 	return true
+}
+
+func (p *peer) sharesProfileChat(ctx context.Context, event *Event, recipientID string) bool {
+	for _, chatID := range event.profileChats {
+		allowed, err := p.module.deps.Chats.CheckAccess(ctx, chatID, recipientID)
+		if err != nil || ctx.Err() != nil {
+			return false
+		}
+		if !allowed {
+			continue
+		}
+		allowed, err = p.module.deps.Chats.CheckAccess(ctx, chatID, event.ProfileOwnerID)
+		if err != nil || ctx.Err() != nil {
+			return false
+		}
+		if allowed {
+			return true
+		}
+	}
+	return false
 }
 
 func (p *peer) offer(item queued) {
@@ -357,6 +378,9 @@ func (p *peer) allowed(owner *authorization, event *Event) bool {
 	if !active {
 		p.stopCurrent(owner, CloseRevoked)
 		return false
+	}
+	if event.ProfileOwnerID != "" && event.ProfileOwnerID != session.AccountID {
+		return p.sharesProfileChat(ctx, event, session.AccountID) && p.module.deps.Clock.Now().Before(session.ExpiresAt)
 	}
 	if event.ChatID == "" || event.FormerMemberID == session.AccountID {
 		return p.module.deps.Clock.Now().Before(session.ExpiresAt)
@@ -417,12 +441,21 @@ func (p *peer) check() {
 // Publish places a vetted broker event in candidate queues. The writer checks
 // session and current membership before transmitting it.
 func (m *Module) Publish(event Event) {
+	if event.ProfileOwnerID != "" {
+		ctx, cancel := context.WithTimeout(context.Background(), m.limits.RPCDeadline)
+		snapshot, err := m.deps.Chats.GetSnapshot(ctx, event.ProfileOwnerID)
+		if err == nil && ctx.Err() == nil {
+			event.profileChats = append([]string(nil), snapshot.ChatIDs...)
+		}
+		cancel()
+	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	for p := range m.peers {
 		p.mu.Lock()
 		if owner := p.current; owner != nil && p.ctx.Err() == nil &&
-			(event.RecipientID == "" || event.RecipientID == owner.session.AccountID) {
+			(event.RecipientID == "" || event.RecipientID == owner.session.AccountID) &&
+			(event.ProfileOwnerID == "" || event.ProfileOwnerID == owner.session.AccountID || len(event.profileChats) != 0) {
 			p.offer(queued{owner: owner, event: &event})
 		}
 		p.mu.Unlock()

@@ -108,7 +108,7 @@ type AccountRepository interface {
 
 // SessionRepository меняет сеансы и refresh token в транзакции.
 type SessionRepository interface {
-	CreateSession(ctx context.Context, session SessionCreation) error
+	CreateSession(ctx context.Context, session SessionCreation, verifiedHash string) error
 	RotateRefresh(ctx context.Context, rotation Rotation, issue IssueAccess) (RotationResult, error)
 	RevokeSessions(ctx context.Context, request RevokeRequest) error
 }
@@ -137,16 +137,18 @@ type RefreshTokens interface {
 
 // Deps задаёт зависимости модуля Auth.
 type Deps struct {
-	Accounts      AccountRepository
-	Search        UserSearchRepository
-	Sessions      SessionRepository
-	SessionReader SessionReader
-	LoginAttempts LoginAttemptStore
-	Hasher        PasswordHasher
-	Tokens        TokenCodec
-	RefreshTokens RefreshTokens
-	Clock         clock.Clock
-	IDs           idgen.IDGenerator
+	Accounts        AccountRepository
+	ProfileSettings ProfileSettingsRepository
+	ProfileEvents   ProfilePublisher
+	Search          UserSearchRepository
+	Sessions        SessionRepository
+	SessionReader   SessionReader
+	LoginAttempts   LoginAttemptStore
+	Hasher          PasswordHasher
+	Tokens          TokenCodec
+	RefreshTokens   RefreshTokens
+	Clock           clock.Clock
+	IDs             idgen.IDGenerator
 }
 
 // Module — прикладной модуль Auth.

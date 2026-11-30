@@ -21,14 +21,16 @@ import (
 )
 
 type fakeService struct {
-	registerCalls int
-	register      func(auth.RegisterInput) (auth.TokenPair, error)
-	login         func(auth.LoginInput) (auth.TokenPair, error)
-	refresh       func(string) (auth.TokenPair, error)
-	authenticate  func(string) (auth.Claims, error)
-	getMe         func(auth.Claims) (auth.Profile, error)
-	search        func(string, string, *int32) ([]auth.SearchResult, error)
-	logout        func(auth.Claims, bool) error
+	registerCalls  int
+	register       func(auth.RegisterInput) (auth.TokenPair, error)
+	login          func(auth.LoginInput) (auth.TokenPair, error)
+	refresh        func(string) (auth.TokenPair, error)
+	authenticate   func(string) (auth.Claims, error)
+	getMe          func(auth.Claims) (auth.Profile, error)
+	updateProfile  func(auth.Claims, auth.ProfilePatch) (auth.Profile, error)
+	changePassword func(auth.Claims, auth.PasswordInput) error
+	search         func(string, string, *int32) ([]auth.SearchResult, error)
+	logout         func(auth.Claims, bool) error
 }
 
 func (f *fakeService) Login(_ context.Context, input auth.LoginInput) (auth.TokenPair, error) {
@@ -62,6 +64,20 @@ func (f *fakeService) GetMe(_ context.Context, claims auth.Claims) (auth.Profile
 		return auth.Profile{}, errors.New("unexpected GetMe")
 	}
 	return f.getMe(claims)
+}
+
+func (f *fakeService) UpdateProfile(_ context.Context, claims auth.Claims, patch auth.ProfilePatch) (auth.Profile, error) {
+	if f.updateProfile == nil {
+		return auth.Profile{}, errors.New("unexpected UpdateProfile")
+	}
+	return f.updateProfile(claims, patch)
+}
+
+func (f *fakeService) ChangePassword(_ context.Context, claims auth.Claims, input auth.PasswordInput) error {
+	if f.changePassword == nil {
+		return errors.New("unexpected ChangePassword")
+	}
+	return f.changePassword(claims, input)
 }
 
 func (f *fakeService) Logout(_ context.Context, claims auth.Claims, all bool) error {

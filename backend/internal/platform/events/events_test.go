@@ -54,3 +54,36 @@ func TestReceiptAudienceMustMatchPersonalPayload(t *testing.T) {
 		}
 	}
 }
+
+func TestProfileAudienceMatchesPublicPayload(t *testing.T) {
+	publication := events.Publication{
+		Audience: events.Audience{ProfileOwnerID: user},
+		Event: &v1.ServerEvent{EventId: other, OccurredAt: timestamppb.Now(),
+			Event: &v1.ServerEvent_ProfileChanged{ProfileChanged: &v1.PublicProfile{Id: user, DisplayName: "Updated"}}},
+	}
+	payload, err := events.Encode(publication)
+	if err != nil {
+		t.Fatal(err)
+	}
+	decoded, err := events.Decode(payload)
+	if err != nil || decoded.Audience != publication.Audience || decoded.Event.GetProfileChanged().GetDisplayName() != "Updated" {
+		t.Fatalf("profile publication did not round trip: %v", err)
+	}
+	for _, audience := range []events.Audience{
+		{}, {ProfileOwnerID: other}, {ProfileOwnerID: "invalid"},
+		{RecipientID: user}, {ProfileOwnerID: user, RecipientID: user},
+		{ProfileOwnerID: user, ChatID: chat}, {ProfileOwnerID: user, FormerMemberID: user},
+	} {
+		publication.Audience = audience
+		if _, err := events.Encode(publication); err == nil {
+			t.Fatalf("accepted invalid profile audience %+v", audience)
+		}
+	}
+	publication.Audience = events.Audience{ProfileOwnerID: user}
+	publication.Event.Event = &v1.ServerEvent_MessageDeleted{MessageDeleted: &v1.MessageDeleted{
+		ChatId: chat, MessageId: other, Revision: 1,
+	}}
+	if _, err := events.Encode(publication); err == nil {
+		t.Fatal("accepted profile audience for a chat event")
+	}
+}

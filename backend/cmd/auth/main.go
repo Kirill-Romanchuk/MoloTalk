@@ -65,17 +65,29 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 
 	clk := clock.System{}
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil)).With("service", config.Auth.Name)
+	var publisher *api.ProfilePublisher
+	var profileEvents auth.ProfilePublisher
+	if address := os.Getenv("AUTH_NATS_URL"); address != "" {
+		publisher, err = api.OpenProfilePublisher(address, logger)
+		if err != nil {
+			store.Close()
+			return bootstrap.Application{}, err
+		}
+		profileEvents = publisher
+	}
 	module := auth.New(auth.Deps{
-		Accounts:      store,
-		Search:        store,
-		Sessions:      store,
-		SessionReader: store,
-		LoginAttempts: store,
-		Hasher:        password.New(password.DefaultParams),
-		Tokens:        access.NewCodec(signingKey, clk),
-		RefreshTokens: refresh.New(),
-		Clock:         clk,
-		IDs:           idgen.NewSystem(clk),
+		Accounts:        store,
+		ProfileSettings: store,
+		ProfileEvents:   profileEvents,
+		Search:          store,
+		Sessions:        store,
+		SessionReader:   store,
+		LoginAttempts:   store,
+		Hasher:          password.New(password.DefaultParams),
+		Tokens:          access.NewCodec(signingKey, clk),
+		RefreshTokens:   refresh.New(),
+		Clock:           clk,
+		IDs:             idgen.NewSystem(clk),
 	})
 
 	app := bootstrap.Application{
@@ -87,6 +99,9 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 			return nil
 		},
 		Shutdown: func(context.Context) error {
+			if publisher != nil {
+				publisher.Close()
+			}
 			store.Close()
 			return nil
 		},

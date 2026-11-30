@@ -96,7 +96,7 @@ func (s *Store) CreateWithSession(ctx context.Context, registration auth.Registr
 }
 
 // CreateSession stores the session and its initial refresh hash atomically.
-func (s *Store) CreateSession(ctx context.Context, session auth.SessionCreation) error {
+func (s *Store) CreateSession(ctx context.Context, session auth.SessionCreation, verifiedHash string) error {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return databaseError(ctx, err)
@@ -104,7 +104,17 @@ func (s *Store) CreateSession(ctx context.Context, session auth.SessionCreation)
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	if err := lockAccount(ctx, tx, session.AccountID); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return auth.ErrUnauthenticated
+		}
 		return databaseError(ctx, err)
+	}
+	hash, err := readPasswordHash(ctx, tx.QueryRow(ctx, selectPasswordHash, session.AccountID))
+	if err != nil {
+		return err
+	}
+	if hash != verifiedHash {
+		return auth.ErrUnauthenticated
 	}
 	if err := insertSession(ctx, tx, session); err != nil {
 		return databaseError(ctx, err)
@@ -128,23 +138,32 @@ func insertSession(ctx context.Context, tx pgx.Tx, session auth.SessionCreation)
 
 // IsSessionActive tests the owner, expiry and revocation in one query.
 func (s *Store) IsSessionActive(ctx context.Context, claims auth.Claims, now time.Time) (bool, error) {
+	return readSessionActivity(ctx, s.pool.QueryRow(ctx, selectSessionActivity, claims.SessionID, claims.AccountID, now))
+}
+
+const selectSessionActivity = `
+	SELECT EXISTS (
+		SELECT 1 FROM sessions
+		WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > $3
+	)`
+
+func readSessionActivity(ctx context.Context, row pgx.Row) (bool, error) {
 	var active bool
-	err := s.pool.QueryRow(ctx, `
-		SELECT EXISTS (
-			SELECT 1 FROM sessions
-			WHERE id = $1 AND user_id = $2 AND revoked_at IS NULL AND expires_at > $3
-		)`, claims.SessionID, claims.AccountID, now).Scan(&active)
+	err := row.Scan(&active)
 	return active, databaseError(ctx, err)
 }
 
+const selectProfile = `SELECT id, username, display_name, avatar_attachment_id FROM users WHERE id = $1`
+
 // Profile читает собственный профиль по идентификатору аккаунта.
 func (s *Store) Profile(ctx context.Context, accountID string) (auth.Profile, error) {
+	return readProfile(ctx, s.pool.QueryRow(ctx, selectProfile, accountID))
+}
+
+func readProfile(ctx context.Context, row pgx.Row) (auth.Profile, error) {
 	var profile auth.Profile
 	var avatar pgtype.Text
-	err := s.pool.QueryRow(ctx,
-		`SELECT id, username, display_name, avatar_attachment_id FROM users WHERE id = $1`,
-		accountID,
-	).Scan(&profile.ID, &profile.Username, &profile.DisplayName, &avatar)
+	err := row.Scan(&profile.ID, &profile.Username, &profile.DisplayName, &avatar)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return auth.Profile{}, auth.ErrProfileNotFound
 	}

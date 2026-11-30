@@ -34,7 +34,7 @@ type sessions struct {
 	err      error
 }
 
-func (f *sessions) CreateSession(_ context.Context, session auth.SessionCreation) error {
+func (f *sessions) CreateSession(_ context.Context, session auth.SessionCreation, _ string) error {
 	f.created = append(f.created, session)
 	return f.err
 }

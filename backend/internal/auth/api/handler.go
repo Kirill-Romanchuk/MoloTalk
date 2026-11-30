@@ -24,6 +24,8 @@ type Service interface {
 	Login(ctx context.Context, input auth.LoginInput) (auth.TokenPair, error)
 	Refresh(ctx context.Context, refreshToken string) (auth.TokenPair, error)
 	GetMe(ctx context.Context, claims auth.Claims) (auth.Profile, error)
+	UpdateProfile(ctx context.Context, claims auth.Claims, patch auth.ProfilePatch) (auth.Profile, error)
+	ChangePassword(ctx context.Context, claims auth.Claims, input auth.PasswordInput) error
 	SearchUsers(ctx context.Context, callerID, query string, requestedLimit *int32) ([]auth.SearchResult, error)
 	Logout(ctx context.Context, claims auth.Claims, allSessions bool) error
 	Authenticate(ctx context.Context, token string) (auth.Claims, error)
@@ -84,6 +86,34 @@ func (h *Handler) GetMe(ctx context.Context, _ *emptypb.Empty) (*molotalkv1.GetM
 		return nil, mapError(ctx, h.logger, err)
 	}
 	return &molotalkv1.GetMeResponse{User: user(profile)}, nil
+}
+
+func (h *Handler) UpdateProfile(ctx context.Context, request *molotalkv1.UpdateProfileRequest) (*molotalkv1.UpdateProfileResponse, error) {
+	claims, err := h.authenticate(ctx)
+	if err != nil {
+		return nil, err
+	}
+	profile, err := h.service.UpdateProfile(ctx, claims, auth.ProfilePatch{
+		DisplayName: request.DisplayName, AvatarAttachmentID: request.AvatarAttachmentId, ClearAvatar: request.GetClearAvatar(),
+	})
+	if err != nil {
+		return nil, mapError(ctx, h.logger, err)
+	}
+	return &molotalkv1.UpdateProfileResponse{User: user(profile)}, nil
+}
+
+func (h *Handler) ChangePassword(ctx context.Context, request *molotalkv1.ChangePasswordRequest) (*emptypb.Empty, error) {
+	claims, err := h.authenticate(ctx)
+	if err != nil {
+		return nil, err
+	}
+	err = h.service.ChangePassword(ctx, claims, auth.PasswordInput{
+		Current: request.GetCurrentPassword(), New: request.GetNewPassword(), Confirmation: request.GetNewPasswordConfirmation(),
+	})
+	if err != nil {
+		return nil, mapError(ctx, h.logger, err)
+	}
+	return &emptypb.Empty{}, nil
 }
 
 // Logout отзывает текущий сеанс или все сеансы пользователя.
@@ -166,6 +196,8 @@ func mapError(ctx context.Context, logger *slog.Logger, err error) error {
 		return connect.NewError(connect.CodeInvalidArgument, invalid.Error())
 	}
 	switch {
+	case errors.Is(err, auth.ErrAvatarUpdateUnavailable):
+		return connect.NewError(connect.CodeUnimplemented, "avatar update is not supported")
 	case errors.Is(err, auth.ErrUsernameTaken):
 		return connect.NewError(connect.CodeAlreadyExists, "username already exists")
 	case errors.Is(err, auth.ErrEmailTaken):

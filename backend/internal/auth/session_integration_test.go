@@ -44,6 +44,7 @@ type fixture struct {
 	pool   *pgxpool.Pool
 	clock  *clock.Manual
 	codec  *access.Codec
+	deps   auth.Deps
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -68,20 +69,21 @@ func newFixture(t *testing.T) *fixture {
 	manual := clock.NewManual(fixedTime)
 	store := authpostgres.New(pool)
 	codec := access.NewCodec(private, manual)
-	module := auth.New(auth.Deps{
-		Accounts:      store,
-		Search:        store,
-		Sessions:      store,
-		SessionReader: store,
-		LoginAttempts: store,
-		Hasher:        password.New(testHasherParams),
-		Tokens:        codec,
-		RefreshTokens: refresh.New(),
-		Clock:         manual,
-		IDs:           idgen.NewSystem(manual),
-	})
+	deps := auth.Deps{
+		Accounts:        store,
+		ProfileSettings: store,
+		Search:          store,
+		Sessions:        store,
+		SessionReader:   store,
+		LoginAttempts:   store,
+		Hasher:          password.New(testHasherParams),
+		Tokens:          codec,
+		RefreshTokens:   refresh.New(),
+		Clock:           manual,
+		IDs:             idgen.NewSystem(manual),
+	}
 
-	return &fixture{module: module, store: store, pool: pool, clock: manual, codec: codec}
+	return &fixture{module: auth.New(deps), store: store, pool: pool, clock: manual, codec: codec, deps: deps}
 }
 
 func (f *fixture) register(t *testing.T, username string) auth.TokenPair {

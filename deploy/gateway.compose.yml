@@ -2,6 +2,7 @@
 services:
   auth:
     environment:
+      AUTH_NATS_URL: nats://nats:4222
       INTERNAL_RPC_ENABLED: "true"
       INTERNAL_RPC_ADDR: 0.0.0.0:9443
       INTERNAL_RPC_SERVER_CERT_FILE: /run/secrets/auth_internal_cert

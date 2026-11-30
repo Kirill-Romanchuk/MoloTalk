@@ -105,6 +105,30 @@ func TestNATSDeliversToCurrentAudienceOnBothGateways(t *testing.T) {
 		t.Fatalf("nonmember received %v", unexpected)
 	}
 
+	two.chats.allowBob.Store(true)
+	contact := open(t, two)
+	identify(t, contact, "bob")
+	ready(t, contact, bob)
+	profile, err := events.Encode(events.Publication{
+		Audience: events.Audience{ProfileOwnerID: alice},
+		Event: &v1.ServerEvent{EventId: chat, OccurredAt: timestamppb.Now(),
+			Event: &v1.ServerEvent_ProfileChanged{ProfileChanged: &v1.PublicProfile{Id: alice, DisplayName: "Updated"}},
+		},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := publisher.Publish(events.Subject, profile); err != nil {
+		t.Fatal(err)
+	}
+	for _, connection := range []*websocket.Conn{a, b, contact} {
+		frame, err := recv(t, connection)
+		awaitEvent("profile recipient", frame, err, chat)
+		if got := frame.GetServerEvent().GetProfileChanged(); got.GetId() != alice || got.GetDisplayName() != "Updated" {
+			t.Fatalf("incorrect public profile: %v", got)
+		}
+	}
+
 	// Gateway two's open connection must stop receiving events when membership changes.
 	two.chats.denied.Store(true)
 	publish(bob)
