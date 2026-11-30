@@ -221,10 +221,10 @@ docker compose --project-directory . --env-file .env.example -f deploy/docker-co
 Маршруты проверяются в изолированном контуре: вместо backend работают тестовые upstream из `deploy/tests/mock`, которые возвращают полученные путь, тело и `X-Request-Id`.
 
 ```bash
-docker compose -p molotalk-routing -f deploy/tests/docker-compose.yml up --build --abort-on-container-exit --exit-code-from verify
+bash deploy/tests/run-routing-checks.sh
 ```
 
-Контур проверяет все разрешённые RPC, запрещённые и соседние пути, а также обмен контрольным кадром по `/ws`. Он поднимает собственный Caddy со своим CA и не требует запущенного основного окружения.
+Контур сверяет пути и методы OpenAPI с адаптированной конфигурацией Caddy, проверяет публичные POST на нужном upstream и отклонение внутренних RPC, соседних путей и неверных методов. Он поднимает собственный Caddy со своим CA, проверяет SPA и обмен контрольным кадром по `/ws`, затем удаляет ресурсы своего Compose-проекта.
 
 Отказы порядка запуска воспроизводятся отдельными override-файлами:
 

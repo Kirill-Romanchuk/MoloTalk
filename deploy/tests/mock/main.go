@@ -220,16 +220,6 @@ var servicePorts = map[string]string{
 	"gateway":  "8085",
 }
 
-var allowedRoutes = map[string]struct {
-	serviceName string
-	methods     []string
-}{
-	"auth":     {"AuthService", []string{"Register", "Login", "RefreshToken", "Logout", "GetMe", "UpdateProfile", "ChangePassword", "SearchUsers"}},
-	"chat":     {"ChatService", []string{"ListChats", "GetChat", "CreateDirectChat", "CreateGroupChat", "AddGroupMember", "RemoveGroupMember", "LeaveGroup", "SetGroupMemberRole", "SendMessage", "EditMessage", "DeleteMessage", "GetMessages", "ConfirmDelivery", "MarkRead", "GetMessageReceipts", "GetReadStates"}},
-	"media":    {"MediaService", []string{"PrepareUpload", "CompleteUpload", "GetAttachment", "GetDownloadURL"}},
-	"presence": {"PresenceService", []string{"GetPresence"}},
-}
-
 func verifyRouting(caPath, caddyAddr string) error {
 	pool, err := loadCA(caPath)
 	if err != nil {
@@ -241,10 +231,14 @@ func verifyRouting(caPath, caddyAddr string) error {
 		return err
 	}
 
-	if err := checkAllowed(client); err != nil {
+	public, internal, err := loadRoutingContracts()
+	if err != nil {
 		return err
 	}
-	if err := checkForbidden(client); err != nil {
+	if err := checkAllowed(client, public); err != nil {
+		return err
+	}
+	if err := checkForbidden(client, public, internal); err != nil {
 		return err
 	}
 	if err := checkSPA(client); err != nil {
@@ -281,7 +275,8 @@ func newTLSClient(pool *x509.CertPool, caddyAddr string) *http.Client {
 			TLSClientConfig: &tls.Config{RootCAs: pool, ServerName: "localhost", MinVersion: tls.VersionTLS12},
 			DialContext:     dial,
 		},
-		Timeout: 15 * time.Second,
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+		Timeout:       15 * time.Second,
 	}
 }
 
@@ -300,57 +295,51 @@ func waitForCaddy(client *http.Client) error {
 	return errors.New("caddy did not become ready")
 }
 
-func checkAllowed(client *http.Client) error {
-	counter := 0
-	for service, route := range allowedRoutes {
-		for _, method := range route.methods {
-			counter++
-			path := fmt.Sprintf("/molotalk.v1.%s/%s", route.serviceName, method)
-			requestID := fmt.Sprintf("check-%d", counter)
-			body := fmt.Sprintf("payload-%d", counter)
+func checkAllowed(client *http.Client, public []publicRoute) error {
+	for i, route := range public {
+		path := route.path
+		requestID := fmt.Sprintf("check-%d", i+1)
+		body := fmt.Sprintf("payload-%d", i+1)
 
-			request, err := http.NewRequest(http.MethodPost, "https://localhost"+path, strings.NewReader(body))
-			if err != nil {
-				return err
-			}
-			request.Header.Set("X-Request-Id", requestID)
-			request.Header.Set("Content-Type", "text/plain")
+		request, err := http.NewRequest(http.MethodPost, "https://localhost"+path, strings.NewReader(body))
+		if err != nil {
+			return err
+		}
+		request.Header.Set("X-Request-Id", requestID)
+		request.Header.Set("Content-Type", "text/plain")
 
-			response, err := client.Do(request)
-			if err != nil {
-				return fmt.Errorf("%s: %w", path, err)
-			}
-			var echoed echoResponse
-			decodeErr := json.NewDecoder(response.Body).Decode(&echoed)
-			response.Body.Close()
-			if response.StatusCode != http.StatusOK {
-				return fmt.Errorf("%s: status %d", path, response.StatusCode)
-			}
-			if decodeErr != nil {
-				return fmt.Errorf("%s: decode: %w", path, decodeErr)
-			}
-			if echoed.Service != service {
-				return fmt.Errorf("%s: reached %q, want %q", path, echoed.Service, service)
-			}
-			if echoed.Path != path {
-				return fmt.Errorf("%s: upstream path %q", path, echoed.Path)
-			}
-			if echoed.Body != body {
-				return fmt.Errorf("%s: upstream body %q, want %q", path, echoed.Body, body)
-			}
-			if echoed.RequestID != requestID {
-				return fmt.Errorf("%s: upstream request id %q, want %q", path, echoed.RequestID, requestID)
-			}
+		response, err := client.Do(request)
+		if err != nil {
+			return fmt.Errorf("%s: %w", path, err)
+		}
+		var echoed echoResponse
+		decodeErr := json.NewDecoder(response.Body).Decode(&echoed)
+		response.Body.Close()
+		if response.StatusCode != http.StatusOK {
+			return fmt.Errorf("%s: status %d", path, response.StatusCode)
+		}
+		if decodeErr != nil {
+			return fmt.Errorf("%s: decode: %w", path, decodeErr)
+		}
+		if echoed.Service != route.service {
+			return fmt.Errorf("%s: reached %q, want %q", path, echoed.Service, route.service)
+		}
+		if echoed.Method != http.MethodPost || echoed.Path != path {
+			return fmt.Errorf("%s: upstream got %s %s, want POST %s", path, echoed.Method, echoed.Path, path)
+		}
+		if echoed.Body != body {
+			return fmt.Errorf("%s: upstream body %q, want %q", path, echoed.Body, body)
+		}
+		if echoed.RequestID != requestID || response.Header.Get("X-Request-Id") != requestID {
+			return fmt.Errorf("%s: request ID was not preserved in both directions", path)
 		}
 	}
-	fmt.Printf("PASS allowed routes: %d methods\n", counter)
+	fmt.Printf("PASS allowed routes: %d public POSTs\n", len(public))
 	return nil
 }
 
+// Публичные псевдонимы внутренних методов и контрольные соседние пути.
 var forbiddenPaths = []string{
-	"/molotalk.internal.v1.AuthInternalService/IntrospectSession",
-	"/molotalk.internal.v1.ChatInternalService/CheckChatAccess",
-	"/molotalk.internal.v1.PresenceInternalService/Heartbeat",
 	"/molotalk.v1.AuthService/IntrospectSession",
 	"/molotalk.v1.ChatService/CheckChatAccess",
 	"/molotalk.v1.ChatService/GetUserChatIds",
@@ -359,29 +348,44 @@ var forbiddenPaths = []string{
 	"/molotalk.v1.AuthService/UnknownMethod",
 	"/molotalk.v1.AuthService/LoginExtra",
 	"/molotalk.v1.AuthService/Login/extra",
-	"/ws/extra",
 }
 
-func checkForbidden(client *http.Client) error {
+func checkForbidden(client *http.Client, public []publicRoute, internal []string) error {
 	before, err := allStats()
 	if err != nil {
 		return err
 	}
 
+	type deniedRequest struct {
+		method string
+		path   string
+	}
+	cases := []deniedRequest{{http.MethodGet, "/ws/extra"}}
+	for _, path := range internal {
+		cases = append(cases, deniedRequest{http.MethodPost, path})
+	}
 	for _, path := range forbiddenPaths {
-		request, err := http.NewRequest(http.MethodPost, "https://localhost"+path, strings.NewReader("forbidden"))
+		cases = append(cases, deniedRequest{http.MethodPost, path})
+	}
+	for _, route := range public {
+		cases = append(cases, deniedRequest{http.MethodGet, route.path}, deniedRequest{http.MethodPut, route.path})
+	}
+	for _, test := range cases {
+		request, err := http.NewRequest(test.method, "https://localhost"+test.path, nil)
 		if err != nil {
 			return err
 		}
-		request.Header.Set("Upgrade", "websocket")
-		request.Header.Set("Connection", "Upgrade")
+		if test.path == "/ws/extra" {
+			request.Header.Set("Upgrade", "websocket")
+			request.Header.Set("Connection", "Upgrade")
+		}
 		response, err := client.Do(request)
 		if err != nil {
-			return fmt.Errorf("%s: %w", path, err)
+			return fmt.Errorf("%s %s: %w", test.method, test.path, err)
 		}
 		response.Body.Close()
 		if response.StatusCode != http.StatusNotFound {
-			return fmt.Errorf("%s: status %d, want 404", path, response.StatusCode)
+			return fmt.Errorf("%s %s: status %d, want 404", test.method, test.path, response.StatusCode)
 		}
 	}
 
@@ -394,7 +398,7 @@ func checkForbidden(client *http.Client) error {
 			return fmt.Errorf("forbidden request reached %s: %d -> %d", service, count, after[service])
 		}
 	}
-	fmt.Printf("PASS forbidden routes: %d paths stayed outside upstreams\n", len(forbiddenPaths))
+	fmt.Printf("PASS forbidden routes: %d requests stayed outside upstreams, including %d internal RPCs\n", len(cases), len(internal))
 	return nil
 }
 

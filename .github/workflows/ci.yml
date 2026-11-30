@@ -127,6 +127,8 @@ jobs:
         run: |
           git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
           bash scripts/ci/buf-breaking.sh
+      - name: Test compatibility check
+        run: bash scripts/ci/test-buf-breaking.sh
       - name: API typecheck
         run: npm --workspace api run typecheck
       - name: API tests
@@ -147,6 +149,9 @@ jobs:
           cache-dependency-path: backend/go.sum
       - name: Go integration tests
         run: go test -tags=integration -count=1 ./...
+      - name: Caddy route comparison tests
+        working-directory: deploy/tests/mock
+        run: go test ./...
       - name: Caddy routing matrix
         env:
           ROUTING_PROJECT: molotalk-routing-${{ github.run_id }}-${{ github.run_attempt }}

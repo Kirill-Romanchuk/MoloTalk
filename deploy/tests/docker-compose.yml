@@ -71,6 +71,11 @@ services:
 
   caddy:
     image: caddy:2.10.2-alpine@sha256:4c6e91c6ed0e2fa03efd5b44747b625fec79bc9cd06ac5235a779726618e530d
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        caddy adapt --config /etc/caddy/Caddyfile --adapter caddyfile > /data/routing.json
+        exec caddy run --config /data/routing.json
     depends_on:
       auth:
         condition: service_healthy
@@ -98,6 +103,7 @@ services:
       CADDY_ADDR: caddy:443
     volumes:
       - caddy-data:/caddy-data:ro
+      - ../../api/gen/openapi:/contracts:ro
     depends_on:
       caddy:
         condition: service_started
