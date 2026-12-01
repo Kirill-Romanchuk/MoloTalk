@@ -4,7 +4,7 @@
   "description": "Proto contracts, generated TypeScript and OpenAPI for MoloTalk",
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-transform-types --test --test-timeout=120000 src/test/gateway.test.mjs src/test/contract.test.mjs src/test/public-routes.test.mjs"
+    "test": "node --experimental-transform-types --test --test-timeout=120000 src/test/gateway.test.mjs src/test/contract.test.mjs src/test/public-routes.test.mjs src/test/openapi-ulid.test.mjs src/test/openapi-semantics.test.mjs src/test/openapi-ts-client.test.mjs"
   },
   "type": "module"
 }

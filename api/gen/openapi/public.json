@@ -116,11 +116,13 @@
           "chatId": {
             "type": "string",
             "title": "chat_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "userId": {
             "type": "string",
             "title": "user_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           }
         },
@@ -147,6 +149,7 @@
           "id": {
             "type": "string",
             "title": "id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "purpose": {
@@ -242,6 +245,7 @@
           "id": {
             "type": "string",
             "title": "id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "kind": {
@@ -266,6 +270,7 @@
               "null"
             ],
             "title": "owner_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "members": {
@@ -287,6 +292,7 @@
               "null"
             ],
             "title": "last_message_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "lastMessage": {
@@ -333,6 +339,7 @@
           "attachmentId": {
             "type": "string",
             "title": "attachment_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           }
         },
@@ -359,12 +366,14 @@
           "chatId": {
             "type": "string",
             "title": "chat_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "messageIds": {
             "type": "array",
             "items": {
               "type": "string",
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
               "description": "molotalk.v1.ulid = true // must be a ULID\n"
             },
             "title": "message_ids",
@@ -381,6 +390,7 @@
           "peerUserId": {
             "type": "string",
             "title": "peer_user_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           }
         },
@@ -407,6 +417,7 @@
           "clientRequestId": {
             "type": "string",
             "title": "client_request_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "name": {
@@ -419,6 +430,7 @@
             "type": "array",
             "items": {
               "type": "string",
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
               "description": "molotalk.v1.ulid = true // must be a ULID\n"
             },
             "title": "member_ids"
@@ -447,11 +459,13 @@
           "chatId": {
             "type": "string",
             "title": "chat_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "messageId": {
             "type": "string",
             "title": "message_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           }
         },
@@ -464,6 +478,7 @@
           "messageId": {
             "type": "string",
             "title": "message_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "revision": {
@@ -482,11 +497,13 @@
           "chatId": {
             "type": "string",
             "title": "chat_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "messageId": {
             "type": "string",
             "title": "message_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "expectedRevision": {
@@ -718,6 +735,7 @@
           "attachmentId": {
             "type": "string",
             "title": "attachment_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           }
         },
@@ -744,6 +762,7 @@
           "chatId": {
             "type": "string",
             "title": "chat_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           }
         },
@@ -770,6 +789,7 @@
           "attachmentId": {
             "type": "string",
             "title": "attachment_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "thumbnail": {
@@ -822,11 +842,13 @@
           "chatId": {
             "type": "string",
             "title": "chat_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "messageId": {
             "type": "string",
             "title": "message_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           }
         },
@@ -861,6 +883,7 @@
           "chatId": {
             "type": "string",
             "title": "chat_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "mode": {
@@ -893,6 +916,7 @@
               "null"
             ],
             "title": "from_message_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "toMessageId": {
@@ -901,6 +925,7 @@
               "null"
             ],
             "title": "to_message_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "limit": {
@@ -953,6 +978,7 @@
             "type": "array",
             "items": {
               "type": "string",
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
               "description": "molotalk.v1.ulid = true // must be a ULID\n"
             },
             "title": "user_ids",
@@ -1034,6 +1060,7 @@
           "chatId": {
             "type": "string",
             "title": "chat_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           }
         },
@@ -1053,6 +1080,7 @@
               "null"
             ],
             "title": "new_owner_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           }
         },
@@ -1163,12 +1191,14 @@
           "chatId": {
             "type": "string",
             "title": "chat_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "messageIds": {
             "type": "array",
             "items": {
               "type": "string",
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
               "description": "molotalk.v1.ulid = true // must be a ULID\n"
             },
             "title": "message_ids",
@@ -1237,11 +1267,13 @@
           "chatId": {
             "type": "string",
             "title": "chat_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "userId": {
             "type": "string",
             "title": "user_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           }
         },
@@ -1254,21 +1286,25 @@
           "id": {
             "type": "string",
             "title": "id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "chatId": {
             "type": "string",
             "title": "chat_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "authorId": {
             "type": "string",
             "title": "author_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "clientMessageId": {
             "type": "string",
             "title": "client_message_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "text": {
@@ -1352,11 +1388,13 @@
           "chatId": {
             "type": "string",
             "title": "chat_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "messageId": {
             "type": "string",
             "title": "message_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "revision": {
@@ -1422,6 +1460,7 @@
           "attachmentId": {
             "type": "string",
             "title": "attachment_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "uploadUrl": {
@@ -1454,6 +1493,7 @@
           "userId": {
             "type": "string",
             "title": "user_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "status": {
@@ -1484,6 +1524,7 @@
           "id": {
             "type": "string",
             "title": "id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "displayName": {
@@ -1498,6 +1539,7 @@
               "null"
             ],
             "title": "avatar_attachment_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           }
         },
@@ -1511,6 +1553,7 @@
           "chatId": {
             "type": "string",
             "title": "chat_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "lastReadMessageId": {
@@ -1519,6 +1562,7 @@
               "null"
             ],
             "title": "last_read_message_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "unreadCount": {
@@ -1537,12 +1581,14 @@
           "userId": {
             "type": "string",
             "title": "user_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "chatIds": {
             "type": "array",
             "items": {
               "type": "string",
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
               "description": "molotalk.v1.ulid = true // must be a ULID\n"
             },
             "title": "chat_ids"
@@ -1564,11 +1610,13 @@
           "messageId": {
             "type": "string",
             "title": "message_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "userId": {
             "type": "string",
             "title": "user_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "deliveredAt": {
@@ -1673,11 +1721,13 @@
           "chatId": {
             "type": "string",
             "title": "chat_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "messageId": {
             "type": "string",
             "title": "message_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "receiptSummary": {
@@ -1776,11 +1826,13 @@
           "chatId": {
             "type": "string",
             "title": "chat_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "userId": {
             "type": "string",
             "title": "user_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           }
         },
@@ -1848,11 +1900,13 @@
           "chatId": {
             "type": "string",
             "title": "chat_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "clientMessageId": {
             "type": "string",
             "title": "client_message_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "text": {
@@ -1867,6 +1921,7 @@
             "type": "array",
             "items": {
               "type": "string",
+              "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
               "description": "molotalk.v1.ulid = true // must be a ULID\n"
             },
             "title": "attachment_ids",
@@ -2134,6 +2189,7 @@
           "eventId": {
             "type": "string",
             "title": "event_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "occurredAt": {
@@ -2190,6 +2246,7 @@
           "sessionId": {
             "type": "string",
             "title": "session_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "accessToken": {
@@ -2225,11 +2282,13 @@
           "chatId": {
             "type": "string",
             "title": "chat_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "userId": {
             "type": "string",
             "title": "user_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "role": {
@@ -2278,6 +2337,7 @@
               "null"
             ],
             "title": "avatar_attachment_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "clearAvatar": {
@@ -2311,6 +2371,7 @@
           "id": {
             "type": "string",
             "title": "id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "identifier": {
@@ -2336,6 +2397,7 @@
               "null"
             ],
             "title": "avatar_attachment_id",
+            "pattern": "^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
             "description": "molotalk.v1.ulid = true // must be a ULID\n"
           },
           "username": {

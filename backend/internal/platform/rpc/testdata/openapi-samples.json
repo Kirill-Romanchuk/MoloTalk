@@ -1,0 +1,1366 @@
+{
+  "description": "Образцы R06: один набор проходит через Go protovalidate (runtime) и через опубликованную схему public.json. runtime — вердикт protojson(DiscardUnknown)+protovalidate, schema — вердикт схемы; расхождение обязано иметь note. Значение {\"$repeat\": s, \"count\": n} разворачивается в строку s×n.",
+  "cases": [
+    {
+      "name": "ulid required: sample",
+      "message": "molotalk.v1.GetChatRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1"
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "ulid required: minimum 26 zeros",
+      "message": "molotalk.v1.GetChatRequest",
+      "json": {
+        "chatId": "00000000000000000000000000"
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "ulid required: maximum first char 7",
+      "message": "molotalk.v1.GetChatRequest",
+      "json": {
+        "chatId": "7ZZZZZZZZZZZZZZZZZZZZZZZZZ"
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "ulid required: empty",
+      "message": "molotalk.v1.GetChatRequest",
+      "json": {
+        "chatId": ""
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid required: letter I",
+      "message": "molotalk.v1.GetChatRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FAI"
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid required: letter L",
+      "message": "molotalk.v1.GetChatRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FAL"
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid required: letter O",
+      "message": "molotalk.v1.GetChatRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FAO"
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid required: letter U",
+      "message": "molotalk.v1.GetChatRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FAU"
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid required: lowercase",
+      "message": "molotalk.v1.GetChatRequest",
+      "json": {
+        "chatId": "01arz3ndektsv4rrffq69g5fa1"
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid required: 25 characters",
+      "message": "molotalk.v1.GetChatRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA"
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid required: 27 characters",
+      "message": "molotalk.v1.GetChatRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA11"
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid required: first character 8",
+      "message": "molotalk.v1.GetChatRequest",
+      "json": {
+        "chatId": "81ARZ3NDEKTSV4RRFFQ69G5FA1"
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid required: trailing newline",
+      "message": "molotalk.v1.GetChatRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1\n"
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid required: leading space",
+      "message": "molotalk.v1.GetChatRequest",
+      "json": {
+        "chatId": " 1ARZ3NDEKTSV4RRFFQ69G5FA1"
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid optional: sample",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "fromMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1"
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "ulid optional: minimum 26 zeros",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "fromMessageId": "00000000000000000000000000"
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "ulid optional: maximum first char 7",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "fromMessageId": "7ZZZZZZZZZZZZZZZZZZZZZZZZZ"
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "ulid optional: empty",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "fromMessageId": ""
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid optional: letter I",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "fromMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FAI"
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid optional: letter L",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "fromMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FAL"
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid optional: letter O",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "fromMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FAO"
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid optional: letter U",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "fromMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FAU"
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid optional: lowercase",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "fromMessageId": "01arz3ndektsv4rrffq69g5fa1"
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid optional: 25 characters",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "fromMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA"
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid optional: 27 characters",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "fromMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA11"
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid optional: first character 8",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "fromMessageId": "81ARZ3NDEKTSV4RRFFQ69G5FA1"
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid optional: trailing newline",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "fromMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1\n"
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid optional: leading space",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "fromMessageId": " 1ARZ3NDEKTSV4RRFFQ69G5FA1"
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid repeated: sample",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "attachmentIds": [
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1"
+        ]
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "ulid repeated: minimum 26 zeros",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "attachmentIds": [
+          "00000000000000000000000000"
+        ]
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "ulid repeated: maximum first char 7",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "attachmentIds": [
+          "7ZZZZZZZZZZZZZZZZZZZZZZZZZ"
+        ]
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "ulid repeated: empty",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "attachmentIds": [
+          ""
+        ]
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid repeated: letter I",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "attachmentIds": [
+          "01ARZ3NDEKTSV4RRFFQ69G5FAI"
+        ]
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid repeated: letter L",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "attachmentIds": [
+          "01ARZ3NDEKTSV4RRFFQ69G5FAL"
+        ]
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid repeated: letter O",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "attachmentIds": [
+          "01ARZ3NDEKTSV4RRFFQ69G5FAO"
+        ]
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid repeated: letter U",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "attachmentIds": [
+          "01ARZ3NDEKTSV4RRFFQ69G5FAU"
+        ]
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid repeated: lowercase",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "attachmentIds": [
+          "01arz3ndektsv4rrffq69g5fa1"
+        ]
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid repeated: 25 characters",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "attachmentIds": [
+          "01ARZ3NDEKTSV4RRFFQ69G5FA"
+        ]
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid repeated: 27 characters",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "attachmentIds": [
+          "01ARZ3NDEKTSV4RRFFQ69G5FA11"
+        ]
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid repeated: first character 8",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "attachmentIds": [
+          "81ARZ3NDEKTSV4RRFFQ69G5FA1"
+        ]
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid repeated: trailing newline",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "attachmentIds": [
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1\n"
+        ]
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "ulid repeated: leading space",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "attachmentIds": [
+          " 1ARZ3NDEKTSV4RRFFQ69G5FA1"
+        ]
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "optional absent: fromMessageId",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1"
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "optional null: fromMessageId",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "fromMessageId": null
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "ulid required: null",
+      "message": "molotalk.v1.GetChatRequest",
+      "json": {
+        "chatId": null
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "optional absent: text",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1"
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "optional null: text",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "text": null
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "text empty",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "text": ""
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "text 4096 ascii",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "text": {
+          "$repeat": "a",
+          "count": 4096
+        }
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "text 4097 ascii",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "text": {
+          "$repeat": "a",
+          "count": 4097
+        }
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "text 4096 outside BMP",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "text": {
+          "$repeat": "😀",
+          "count": 4096
+        }
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "text 4097 outside BMP",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "text": {
+          "$repeat": "😀",
+          "count": 4097
+        }
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "text 4096 edit",
+      "message": "molotalk.v1.EditMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "messageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "expectedRevision": 1,
+        "text": {
+          "$repeat": "a",
+          "count": 4096
+        }
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "text 4097 edit",
+      "message": "molotalk.v1.EditMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "messageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "expectedRevision": 1,
+        "text": {
+          "$repeat": "a",
+          "count": 4097
+        }
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "attachmentIds absent",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1"
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "attachmentIds empty",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "attachmentIds": []
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "attachmentIds 5",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "attachmentIds": [
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1"
+        ]
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "attachmentIds 6",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "attachmentIds": [
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1"
+        ]
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "attachmentIds null",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "clientMessageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "attachmentIds": null
+      },
+      "runtime": true,
+      "schema": false,
+      "note": "protojson читает null как значение по умолчанию (пустой список), схема repeated не допускает null"
+    },
+    {
+      "name": "messageIds empty",
+      "message": "molotalk.v1.ConfirmDeliveryRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "messageIds": []
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "messageIds 1",
+      "message": "molotalk.v1.ConfirmDeliveryRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "messageIds": [
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1"
+        ]
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "messageIds 100",
+      "message": "molotalk.v1.ConfirmDeliveryRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "messageIds": [
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1"
+        ]
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "messageIds 101",
+      "message": "molotalk.v1.ConfirmDeliveryRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "messageIds": [
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1"
+        ]
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "memberIds empty array",
+      "message": "molotalk.v1.CreateGroupChatRequest",
+      "json": {
+        "clientRequestId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "name": "n",
+        "memberIds": []
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "memberIds invalid item",
+      "message": "molotalk.v1.CreateGroupChatRequest",
+      "json": {
+        "clientRequestId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "name": "n",
+        "memberIds": [
+          "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+          "bad"
+        ]
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "group name empty",
+      "message": "molotalk.v1.CreateGroupChatRequest",
+      "json": {
+        "clientRequestId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "name": ""
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "group name 100",
+      "message": "molotalk.v1.CreateGroupChatRequest",
+      "json": {
+        "clientRequestId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "name": {
+          "$repeat": "n",
+          "count": 100
+        }
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "group name 101",
+      "message": "molotalk.v1.CreateGroupChatRequest",
+      "json": {
+        "clientRequestId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "name": {
+          "$repeat": "n",
+          "count": 101
+        }
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "sizeBytes 0",
+      "message": "molotalk.v1.PrepareUploadRequest",
+      "json": {
+        "purpose": "ATTACHMENT_PURPOSE_MESSAGE_ATTACHMENT",
+        "filename": "photo.png",
+        "contentType": "image/png",
+        "sizeBytes": 0
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "sizeBytes 1024",
+      "message": "molotalk.v1.PrepareUploadRequest",
+      "json": {
+        "purpose": "ATTACHMENT_PURPOSE_MESSAGE_ATTACHMENT",
+        "filename": "photo.png",
+        "contentType": "image/png",
+        "sizeBytes": 1024
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "sizeBytes 20971520",
+      "message": "molotalk.v1.PrepareUploadRequest",
+      "json": {
+        "purpose": "ATTACHMENT_PURPOSE_MESSAGE_ATTACHMENT",
+        "filename": "photo.png",
+        "contentType": "image/png",
+        "sizeBytes": 20971520
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "sizeBytes 20971521",
+      "message": "molotalk.v1.PrepareUploadRequest",
+      "json": {
+        "purpose": "ATTACHMENT_PURPOSE_MESSAGE_ATTACHMENT",
+        "filename": "photo.png",
+        "contentType": "image/png",
+        "sizeBytes": 20971521
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "sizeBytes -1",
+      "message": "molotalk.v1.PrepareUploadRequest",
+      "json": {
+        "purpose": "ATTACHMENT_PURPOSE_MESSAGE_ATTACHMENT",
+        "filename": "photo.png",
+        "contentType": "image/png",
+        "sizeBytes": -1
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "sizeBytes int32 max",
+      "message": "molotalk.v1.PrepareUploadRequest",
+      "json": {
+        "purpose": "ATTACHMENT_PURPOSE_MESSAGE_ATTACHMENT",
+        "filename": "photo.png",
+        "contentType": "image/png",
+        "sizeBytes": 2147483647
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "sizeBytes int32 max + 1",
+      "message": "molotalk.v1.PrepareUploadRequest",
+      "json": {
+        "purpose": "ATTACHMENT_PURPOSE_MESSAGE_ATTACHMENT",
+        "filename": "photo.png",
+        "contentType": "image/png",
+        "sizeBytes": 2147483648
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "sizeBytes fraction 1.5",
+      "message": "molotalk.v1.PrepareUploadRequest",
+      "json": {
+        "purpose": "ATTACHMENT_PURPOSE_MESSAGE_ATTACHMENT",
+        "filename": "photo.png",
+        "contentType": "image/png",
+        "sizeBytes": 1.5
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "sizeBytes quoted number",
+      "message": "molotalk.v1.PrepareUploadRequest",
+      "json": {
+        "purpose": "ATTACHMENT_PURPOSE_MESSAGE_ATTACHMENT",
+        "filename": "photo.png",
+        "contentType": "image/png",
+        "sizeBytes": "1024"
+      },
+      "runtime": true,
+      "schema": false,
+      "note": "protojson принимает int32 строкой, опубликованная схема — только JSON-число (D9 simplify-contract-tooling)"
+    },
+    {
+      "name": "limit 1",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "limit": 1
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "limit 100",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "limit": 100
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "limit 0",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "limit": 0
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "limit 101",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "limit": 101
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "limit -1",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "limit": -1
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "limit absent",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1"
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "optional null: limit",
+      "message": "molotalk.v1.GetMessagesRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "limit": null
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "expectedRevision 1",
+      "message": "molotalk.v1.EditMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "messageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "expectedRevision": 1
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "expectedRevision int32 max",
+      "message": "molotalk.v1.EditMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "messageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "expectedRevision": 2147483647
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "expectedRevision 0",
+      "message": "molotalk.v1.EditMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "messageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "expectedRevision": 0
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "expectedRevision int32 max + 1",
+      "message": "molotalk.v1.EditMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "messageId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "expectedRevision": 2147483648
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "enum name",
+      "message": "molotalk.v1.SetGroupMemberRoleRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "userId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "role": "GROUP_MEMBER_ROLE_ADMIN"
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "enum unspecified",
+      "message": "molotalk.v1.SetGroupMemberRoleRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "userId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "role": "GROUP_MEMBER_ROLE_UNSPECIFIED"
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "enum number",
+      "message": "molotalk.v1.SetGroupMemberRoleRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "userId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "role": 1
+      },
+      "runtime": true,
+      "schema": false,
+      "note": "protojson принимает номер enum, схема публикует только имена значений"
+    },
+    {
+      "name": "enum number zero",
+      "message": "molotalk.v1.SetGroupMemberRoleRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "userId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "role": 0
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "scalar missing: GetChatRequest empty object",
+      "message": "molotalk.v1.GetChatRequest",
+      "json": {},
+      "runtime": false,
+      "schema": true,
+      "note": "обязательный ULID-скаляр не входит в required схемы: пустое значение отвергает ULID-правило runtime (решение Q3)"
+    },
+    {
+      "name": "scalar missing: clientMessageId",
+      "message": "molotalk.v1.SendMessageRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1"
+      },
+      "runtime": false,
+      "schema": true,
+      "note": "обязательный ULID-скаляр не входит в required схемы: пустое значение отвергает ULID-правило runtime (решение Q3)"
+    },
+    {
+      "name": "scalar missing: LoginRequest empty object",
+      "message": "molotalk.v1.LoginRequest",
+      "json": {},
+      "runtime": false,
+      "schema": true,
+      "note": "min_len скаляров проверяет runtime, схема не помечает их required (решение Q3)"
+    },
+    {
+      "name": "unknown field",
+      "message": "molotalk.v1.GetChatRequest",
+      "json": {
+        "chatId": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "extra": 1
+      },
+      "runtime": true,
+      "schema": false,
+      "note": "сервер разбирает запрос с DiscardUnknown, схема закрыта additionalProperties: false"
+    },
+    {
+      "name": "response optional absent: newOwnerId",
+      "message": "molotalk.v1.LeaveGroupResponse",
+      "json": {
+        "closed": true
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "response optional null: newOwnerId",
+      "message": "molotalk.v1.LeaveGroupResponse",
+      "json": {
+        "closed": false,
+        "newOwnerId": null
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "response ulid optional valid",
+      "message": "molotalk.v1.LeaveGroupResponse",
+      "json": {
+        "closed": true,
+        "newOwnerId": "01ARZ3NDEKTSV4RRFFQ69G5FA1"
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "response ulid optional invalid",
+      "message": "molotalk.v1.LeaveGroupResponse",
+      "json": {
+        "closed": true,
+        "newOwnerId": "bad"
+      },
+      "runtime": false,
+      "schema": false
+    },
+    {
+      "name": "response empty array",
+      "message": "molotalk.v1.GetMessagesResponse",
+      "json": {
+        "messages": [],
+        "hasMore": false
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "response array absent",
+      "message": "molotalk.v1.GetMessagesResponse",
+      "json": {
+        "hasMore": false
+      },
+      "runtime": true,
+      "schema": false,
+      "note": "массив с field_behavior REQUIRED: сервер всегда выдаёт [] (EmitDefaultValues), для парсера отсутствие допустимо"
+    },
+    {
+      "name": "response sizeBytes 20971520",
+      "message": "molotalk.v1.Attachment",
+      "json": {
+        "id": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "purpose": "ATTACHMENT_PURPOSE_AVATAR",
+        "status": "ATTACHMENT_STATUS_READY",
+        "filename": "a.png",
+        "contentType": "image/png",
+        "hasThumbnail": false,
+        "sizeBytes": 20971520
+      },
+      "runtime": true,
+      "schema": true
+    },
+    {
+      "name": "response sizeBytes 20971521",
+      "message": "molotalk.v1.Attachment",
+      "json": {
+        "id": "01ARZ3NDEKTSV4RRFFQ69G5FA1",
+        "purpose": "ATTACHMENT_PURPOSE_AVATAR",
+        "status": "ATTACHMENT_STATUS_READY",
+        "filename": "a.png",
+        "contentType": "image/png",
+        "hasThumbnail": false,
+        "sizeBytes": 20971521
+      },
+      "runtime": false,
+      "schema": false
+    }
+  ]
+}

@@ -1,6 +1,15 @@
 version: v2
 plugins:
-  - local: ["go", "run", "connectrpc.com/protoc-gen-connect-openapi@v0.30.0"]
+  # Обёртка запускает тот же закреплённый плагин и добавляет ULID pattern из
+  # proto/molotalk/v1/rules.proto (см. openapi/ulid-pattern.mjs).
+  - local:
+      - node
+      - openapi/ulid-pattern-plugin.mjs
+      - --rules=proto/molotalk/v1/rules.proto
+      - --
+      - go
+      - run
+      - connectrpc.com/protoc-gen-connect-openapi@v0.30.0
     out: .
     opt:
       - path=gen/openapi/public.json

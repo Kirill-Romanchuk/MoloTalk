@@ -34,7 +34,7 @@
 | `Timestamp`/`Empty` — WKT | даты и пустые ответы | D9 |
 | Обязательные массивы помечены `REQUIRED`, допускают `[]` | `required` в схемах | D3, документированное исключение |
 | `optional`-поля могут допускать `null` в схеме | `UpdateProfileRequest.clearAvatar` и др. | Ограничение генератора; runtime protovalidate строже, ответы `null` не выдают |
-| Произвольный CEL не исполняется схемой | `ReceiptUpdated` oneof | Ограничение генератора; исполнитель — protovalidate |
+| Произвольный CEL не исполняется схемой | `ReceiptUpdated` oneof | Ограничение генератора; исполнитель — protovalidate. Исключение — правило ULID (см. ниже) |
 | Security: `bearerAuth` и `mutualTLS` из base-файлов | `components.securitySchemes` | Регистрация/вход/refresh имеют `security: []`; внутренние операции требуют mTLS |
 
 ## Проверки
@@ -46,7 +46,7 @@ Login.security:   []            Register/RefreshToken: []
 GetMe.security:   null (наследует bearerAuth)
 internal:         mutualTLS
 text.maxLength:   4096
-attachmentIds:    maxItems 5, ULID — CEL-правило, в схеме pattern отсутствует
+attachmentIds:    maxItems 5, items.pattern ULID (публикуется из rules.proto, R06)
 ```
 
 Необъяснённых пропусков методов, полей и обязательности не найдено. Все отличия
@@ -68,13 +68,49 @@ Generated OpenAPI попадает в `required` только для полей 
 отдельным решением, а не в рамках первой сверки. Расхождение перечислено в
 таблице отклонений design.md (D9).
 
-## ULID: CEL-правило вместо pattern
+## ULID: pattern из rules.proto (R06, F06)
 
 В change `simplify-contract-tooling` повторяющийся регэксп ULID (75 вхождений)
-заменён предопределённым правилом `(buf.validate.field).string.(molotalk.v1.ulid)`.
-Protovalidate исполняет его как CEL, а генератор OpenAPI не знает пользовательских
-правил, поэтому в схемах больше нет `pattern` для ULID-полей.
+был заменён предопределённым правилом `(buf.validate.field).string.(molotalk.v1.ulid)`.
+Protovalidate исполняет его как CEL, а генератор OpenAPI выводил только служебный
+текст в `description`, поэтому `pattern` в схемах пропал. Отклонение F06 снято
+change `publish-openapi-ulid-constraints`:
 
-Это осознанное отклонение: ограничение по-прежнему проверяется в рантайме до
-вызова метода (тесты `validation_rules_test.go` и контрактные тесты), а
-документация его не выводит. Все остальные `pattern` (не ULID) сохранены.
+- `public.json` содержит `pattern` `^[0-7][0-9A-HJKMNP-TV-Z]{25}$` у всех 62
+  ULID-узлов: у обязательного поля (`type: string`), у `optional` (`type:
+  [string, null]`) и у `items` повторяющегося поля;
+- выражение берётся из `rules.proto` обёрткой плагина
+  (`ulid-pattern-plugin.mjs`), других копий нет; `description` с маркером
+  правила не менялся;
+- `internal.json` не менялся (вне области карточки);
+- golden отличается от вывода плагина только 62 строками `pattern`; результат
+  воспроизводится двумя запусками (`openapi-ulid.test.mjs`).
+
+Остальные `pattern` (username, identifier, filename) всегда публиковались
+генератором и сохранены.
+
+## Сверка обязательности скаляров и nullable (R06)
+
+Проверка выполняется тестом `openapi-semantics.test.mjs` по всем полям публичных
+proto и таблицей образцов `openapi-samples.json` (Go protovalidate и схема).
+
+| Вопрос | Схема | Runtime | Итог |
+|---|---|---|---|
+| `optional`-поле | `type: [T, "null"]` | отсутствие и `null` = не задано; явное пустое значение проверяется правилами; ответы `null` не выдают | совпадает |
+| Скаляр без `optional` | не в `required`, не nullable | значение по умолчанию проверяется правилами (`min_len`, `gte`, ULID, enum `not_in 0`); в ответах поле есть всегда (`EmitDefaultValues`) | **расхождение документировано**: пропуск поля схема допускает, runtime отвергает |
+| Массив `REQUIRED` | в `required`, допускает `[]` | отсутствие = `[]`; сервер всегда выдаёт массив | совпадает для ответов, схема строже парсера |
+| `repeated` без аннотации | не в `required`, `[]` допустим | `[]` и отсутствие эквивалентны; `null` читается как `[]` | схема не допускает `null` |
+| Сообщение с `required = true` | в `required` | пустое сообщение отвергается | совпадает |
+| Текст | `maxLength: 4096` (code points) | `max_len: 4096` (символы) | совпадает, проверено 4096/4097 вне BMP |
+| `int32` | `format: int32`, `minimum/maximum` | `gte/lte` и разбор protojson | совпадает; число строкой схема не принимает (D9) |
+| Неизвестные поля | `additionalProperties: false` | `DiscardUnknown` | схема строже |
+| Enum | только имена значений, `not` для `UNSPECIFIED` | имя или номер | схема строже |
+
+Что не меняется: публикация `required` для скаляров потребовала бы
+`field_behavior = REQUIRED` в proto и изменила бы сгенерированных клиентов; это
+остаётся решением владельца (Q3). Тест закрепляет текущее состояние, чтобы смена
+была осознанной.
+
+Отдельное наблюдение, не относящееся к R06: операции `Register`, `Login` и
+`RefreshToken` берутся из `base.public.yaml` без `responses` и `operationId`
+(плагин не объединяет их с сгенерированной операцией). Требует отдельного issue.

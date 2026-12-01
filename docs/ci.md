@@ -97,6 +97,8 @@ git status --porcelain --untracked-files=all -- backend/gen api/gen api/src/gen
 bash scripts/ci/buf-breaking.sh "$(git merge-base HEAD origin/main)"
 ```
 
+Генерация `public.json` запускает Node-обёртку (`api/openapi/ulid-pattern-plugin.mjs`),
+поэтому `node` должен быть в `PATH` (в CI он установлен перед шагом).
 Пустой вывод `git status` означает, что golden совпадает с генерацией. CI
 завершает проверку с ошибкой при наличии изменённых или новых артефактов. Скрипт
 `buf-breaking.sh` выгружает `api` из базового SHA во временный каталог и

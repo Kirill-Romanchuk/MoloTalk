@@ -18,6 +18,8 @@ api/
   openapi/base.public.yaml      security и исключения без access token
   openapi/base.internal.yaml    взаимный TLS для внутренних RPC
   openapi/comparison.md         однократная сверка и отклонения
+  openapi/ulid-pattern.mjs      правило ULID из rules.proto и вставка pattern
+  openapi/ulid-pattern-plugin.mjs обёртка плагина OpenAPI для public.json
   gen/openapi/public.json       golden публичного OpenAPI
   gen/openapi/internal.json     golden внутреннего OpenAPI
   src/gen/                      TypeScript публичного пакета и зависимостей
@@ -40,6 +42,7 @@ api/
 | удалённый `buf.build/connectrpc/go` | v2.0.2 | Apache-2.0 |
 | удалённый `buf.build/bufbuild/es` | 2.17.0 | Apache-2.0 |
 | локальный `go run connectrpc.com/protoc-gen-connect-openapi` | v0.30.0 | MIT |
+| `node` (обёртка `openapi/ulid-pattern-plugin.mjs`, без npm-зависимостей) | ≥ 24.11.1 | — |
 | `buf.build/go/protovalidate` (runtime Go) | v1.4.1 | Apache-2.0 |
 | `connectrpc.com/connect/v2` (runtime Go) | v2.0.2 | Apache-2.0 |
 | `@bufbuild/protobuf`, `@connectrpc/connect*` | 2.17.0 / 2.3.0 | Apache-2.0 |
@@ -149,6 +152,22 @@ const tokens = await auth.login({ identifier: "alice@example.com", password: "se
 
 Повторяющийся ULID-шаблон заменён предопределённым правилом
 `(buf.validate.field).string.(molotalk.v1.ulid)`. Protovalidate исполняет его в
-рантайме, но генератор OpenAPI не выводит CEL в схему, поэтому `pattern` для
-ULID-полей в `gen/openapi/*.json` отсутствует. Это документированное отклонение
-(см. `comparison.md`); остальные `pattern` сохранены.
+рантайме, а генератор OpenAPI CEL не выводит и оставляет в `description` только
+маркер `molotalk.v1.ulid = true // must be a ULID`. Поэтому запись плагина в
+`buf.gen.openapi.public.yaml` — тонкая обёртка: она запускает тот же закреплённый
+`protoc-gen-connect-openapi`, читает регулярное выражение из CEL-правила
+`proto/molotalk/v1/rules.proto` и вставляет `pattern` перед каждым маркером
+(обязательные, `optional` и `repeated` поля — в `items`). Остальные байты ответа
+плагина не меняются, команды `buf generate` прежние, второй копии выражения нет.
+
+Генерация останавливается с ошибкой, если правило в `rules.proto` перестало
+иметь форму `!rule || this.matches('<regex>')`, плагин поменял разметку, маркеров
+нет или `pattern` у узла уже есть (тогда обёртка не нужна). Внутренний
+`internal.json` не меняется. Описание и итог сверки обязательности скаляров и
+nullable — в [`openapi/comparison.md`](openapi/comparison.md).
+
+Тесты: `src/test/openapi-ulid.test.mjs` (обёртка, воспроизводимость golden),
+`openapi-semantics.test.mjs` (proto ↔ golden, образцы через схему),
+`openapi-ts-client.test.mjs` и Go-тест
+`backend/internal/platform/rpc/openapi_samples_test.go` (те же образцы через
+protovalidate; таблица — `backend/internal/platform/rpc/testdata/openapi-samples.json`).
