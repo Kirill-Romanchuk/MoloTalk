@@ -15,7 +15,8 @@
     "build": "npm run build --workspace web",
     "lint": "npm run lint --workspace web",
     "typecheck": "npm run typecheck --workspace web",
-    "test": "npm run test --workspaces --if-present"
+    "test": "npm run test --workspaces --if-present",
+    "test:e2e": "bash scripts/ci/run-browser-e2e.sh"
   },
   "dependencies": {
     "@bufbuild/protobuf": "2.17.0",

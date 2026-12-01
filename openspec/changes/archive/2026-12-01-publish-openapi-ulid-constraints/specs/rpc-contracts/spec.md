@@ -2,13 +2,12 @@
 
 ### Requirement: Описание допустимых данных во внешнем OpenAPI
 
-Публичный OpenAPI SHALL описывать допустимые данные так, как их проверяет
-runtime: ULID-формат, `maxLength` текста 4096 символов, `maxItems`/`minItems`,
-границы и `format: int32` числовых полей, nullable для `optional` и пустой
-массив для `repeated`. Обязательность скаляров и nullable SHALL быть сверены с
-входными правилами protovalidate и выходной сериализацией; расхождение схемы и
-runtime SHALL быть перечислено в `comparison.md` и закреплено тестом. Bearer,
-коды ошибок, typed details и отсутствие внутренних методов SHALL сохраняться.
+Публичный OpenAPI SHALL отражать правила runtime: формат ULID, `maxLength`
+текста 4096 символов, `maxItems`/`minItems`, границы и `format: int32` чисел,
+nullable для `optional` и пустой массив для `repeated`. Обязательность скаляров
+и nullable SHALL сверяться с protovalidate и сериализацией ответов. Расхождения
+SHALL фиксироваться в `comparison.md` и тестах. Bearer, коды ошибок, typed
+details и отсутствие внутренних методов SHALL сохраняться.
 
 #### Scenario: Образцы сходятся с runtime
 

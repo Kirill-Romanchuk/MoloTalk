@@ -26,7 +26,7 @@
 
 ## Workflow follow-up
 
-- После одобрения команды и зелёного CI синхронизировать спецификации, архивировать change (выполняет человек) и убедиться, что архив в том же PR.
+- [PR #67](https://github.com/MoloTeam/MoloTalk/pull/67) влит с зелёным CI. В [PR #68](https://github.com/MoloTeam/MoloTalk/pull/68) требования перенесены в действующие `contract-generation` и `rpc-contracts`. Строгая валидация изменения и действующих спецификаций прошла.
 - Закрыть вопрос Q3 у владельца: потребители OpenAPI, публикация `required` для скаляров и `internal.json`.
 
 ## Результаты проверки
