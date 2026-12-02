@@ -25,6 +25,46 @@ service PresenceInternalService {
   rpc Disconnect(DisconnectRequest) returns (google.protobuf.Empty);
 }
 
+service MediaInternalService {
+  rpc ReserveAttachments(ReserveAttachmentsRequest) returns (ReserveAttachmentsResponse);
+  rpc ResolveAttachmentReservation(ResolveAttachmentReservationRequest) returns (google.protobuf.Empty);
+}
+
+message ReserveAttachmentsRequest {
+  string operation_id = 1 [(buf.validate.field).string.(molotalk.v1.ulid) = true];
+  string chat_id = 2 [(buf.validate.field).string.(molotalk.v1.ulid) = true];
+  string author_id = 3 [(buf.validate.field).string.(molotalk.v1.ulid) = true];
+  repeated string attachment_ids = 4 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 5
+    unique: true
+    items: {
+      string: {[molotalk.v1.ulid]: true}
+    }
+  }];
+}
+
+message ReserveAttachmentsResponse {
+  repeated molotalk.v1.Attachment attachments = 1 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 5
+  }];
+}
+
+enum AttachmentReservationResolution {
+  ATTACHMENT_RESERVATION_RESOLUTION_UNSPECIFIED = 0;
+  ATTACHMENT_RESERVATION_RESOLUTION_CONFIRM = 1;
+  ATTACHMENT_RESERVATION_RESOLUTION_RELEASE = 2;
+}
+
+message ResolveAttachmentReservationRequest {
+  string operation_id = 1 [(buf.validate.field).string.(molotalk.v1.ulid) = true];
+  AttachmentReservationResolution resolution = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+}
+
 message IntrospectSessionRequest {
   string session_id = 1 [(buf.validate.field).string.(molotalk.v1.ulid) = true];
   string user_id = 2 [(buf.validate.field).string.(molotalk.v1.ulid) = true];

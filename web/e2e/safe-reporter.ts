@@ -5,6 +5,7 @@ const recordedSteps = new Set([
   "registration", "live-delivery", "reconnect", "logout",
   "group-setup", "group-role", "group-membership", "group-removal", "group-reconnect",
   "avatar-setup", "avatar-upload", "avatar-commit-retry", "avatar-reconcile", "avatar-clear",
+  "attachment-accepted", "attachment-restart", "attachment-group",
 ]);
 
 export default class SafeReporter implements Reporter {

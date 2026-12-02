@@ -34,10 +34,14 @@ func (h *Handler) PrepareUpload(ctx context.Context, req *v1.PrepareUploadReques
 	if err != nil {
 		return nil, err
 	}
-	if req.GetPurpose() != v1.AttachmentPurpose_ATTACHMENT_PURPOSE_AVATAR {
-		return nil, h.failure(ctx, media.ErrUnsupported)
+	purpose := ""
+	switch req.GetPurpose() {
+	case v1.AttachmentPurpose_ATTACHMENT_PURPOSE_AVATAR:
+		purpose = media.AvatarPurpose
+	case v1.AttachmentPurpose_ATTACHMENT_PURPOSE_MESSAGE_ATTACHMENT:
+		purpose = media.MessagePurpose
 	}
-	upload, err := h.module.Prepare(ctx, actor, "AVATAR", req.GetFilename(), req.GetContentType(), int(req.GetSizeBytes()))
+	upload, err := h.module.Prepare(ctx, actor, purpose, req.GetFilename(), req.GetContentType(), int(req.GetSizeBytes()))
 	if err != nil {
 		return nil, h.failure(ctx, err)
 	}
@@ -125,8 +129,12 @@ func view(a media.Attachment) *v1.Attachment {
 	case media.Rejected:
 		status = v1.AttachmentStatus_ATTACHMENT_STATUS_REJECTED
 	}
+	purpose := v1.AttachmentPurpose_ATTACHMENT_PURPOSE_AVATAR
+	if a.Purpose == media.MessagePurpose {
+		purpose = v1.AttachmentPurpose_ATTACHMENT_PURPOSE_MESSAGE_ATTACHMENT
+	}
 	return &v1.Attachment{
-		Id: a.ID, Purpose: v1.AttachmentPurpose_ATTACHMENT_PURPOSE_AVATAR, Status: status,
+		Id: a.ID, Purpose: purpose, Status: status,
 		Filename: a.Filename, ContentType: a.ContentType, SizeBytes: int32(a.Size), HasThumbnail: a.ThumbnailKey != "",
 	}
 }

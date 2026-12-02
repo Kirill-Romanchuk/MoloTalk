@@ -23,21 +23,8 @@ func (s *Store) EditText(ctx context.Context, edit chat.TextEdit) (chat.Message,
 			return false, nil
 		}
 		text := *edit.Text
-		if text == "" {
-			var linked bool
-			err := tx.QueryRow(ctx, `
-				SELECT EXISTS (
-					SELECT 1 FROM messages m
-					JOIN attachments a ON a.id::text = ANY(m.attachment_ids)
-					WHERE m.id = $1 AND a.channel_id = m.channel_id AND a.linked_at IS NOT NULL
-					AND a.status = 'READY' AND a.purpose = 'MESSAGE_ATTACHMENT'
-				)`, message.ID).Scan(&linked)
-			if err != nil {
-				return false, storageError(ctx)
-			}
-			if !linked {
-				return false, chat.ErrInvalidMessageInput
-			}
+		if text == "" && (!message.AttachmentsLinked || len(message.Attachments) == 0) {
+			return false, chat.ErrInvalidMessageInput
 		}
 		if text == message.Body {
 			return false, nil
@@ -73,6 +60,8 @@ func (s *Store) DeleteText(ctx context.Context, target chat.MessageTarget, at ti
 			return false, storageError(ctx)
 		}
 		message.Body = ""
+		message.Attachments = nil
+		message.AttachmentsLinked = false
 		return true, nil
 	})
 }
@@ -94,6 +83,7 @@ func (s *Store) changeMessage(ctx context.Context, target chat.MessageTarget,
 	fields := append(messageFields(&message), &counts)
 	err = tx.QueryRow(ctx, "SELECT "+messageColumns+", "+authorReceiptCounts("$3")+`
 		FROM messages m JOIN users u ON u.id = m.author_id
+		LEFT JOIN chat_attachment_commands ac ON ac.message_id = m.id
 		WHERE m.channel_id = $1 AND m.id = $2 FOR UPDATE OF m`,
 		target.ChatID, target.MessageID, target.ActorID).Scan(fields...)
 	if err != nil {

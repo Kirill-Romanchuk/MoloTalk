@@ -100,6 +100,15 @@
         "type": "object",
         "description": "An empty JSON object."
       },
+      "molotalk.internal.v1.AttachmentReservationResolution": {
+        "type": "string",
+        "title": "AttachmentReservationResolution",
+        "enum": [
+          "ATTACHMENT_RESERVATION_RESOLUTION_UNSPECIFIED",
+          "ATTACHMENT_RESERVATION_RESOLUTION_CONFIRM",
+          "ATTACHMENT_RESERVATION_RESOLUTION_RELEASE"
+        ]
+      },
       "molotalk.internal.v1.CheckChatAccessRequest": {
         "type": "object",
         "properties": {
@@ -241,6 +250,146 @@
         },
         "title": "IntrospectSessionResponse",
         "additionalProperties": false
+      },
+      "molotalk.internal.v1.ReserveAttachmentsRequest": {
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "title": "operation_id",
+            "description": "molotalk.v1.ulid = true // must be a ULID\n"
+          },
+          "chatId": {
+            "type": "string",
+            "title": "chat_id",
+            "description": "molotalk.v1.ulid = true // must be a ULID\n"
+          },
+          "authorId": {
+            "type": "string",
+            "title": "author_id",
+            "description": "molotalk.v1.ulid = true // must be a ULID\n"
+          },
+          "attachmentIds": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "molotalk.v1.ulid = true // must be a ULID\n"
+            },
+            "title": "attachment_ids",
+            "maxItems": 5,
+            "minItems": 1,
+            "uniqueItems": true
+          }
+        },
+        "title": "ReserveAttachmentsRequest",
+        "additionalProperties": false
+      },
+      "molotalk.internal.v1.ReserveAttachmentsResponse": {
+        "type": "object",
+        "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/molotalk.v1.Attachment"
+            },
+            "title": "attachments",
+            "maxItems": 5,
+            "minItems": 1
+          }
+        },
+        "title": "ReserveAttachmentsResponse",
+        "additionalProperties": false
+      },
+      "molotalk.internal.v1.ResolveAttachmentReservationRequest": {
+        "type": "object",
+        "properties": {
+          "operationId": {
+            "type": "string",
+            "title": "operation_id",
+            "description": "molotalk.v1.ulid = true // must be a ULID\n"
+          },
+          "resolution": {
+            "not": {
+              "enum": [
+                "ATTACHMENT_RESERVATION_RESOLUTION_UNSPECIFIED"
+              ]
+            },
+            "title": "resolution",
+            "$ref": "#/components/schemas/molotalk.internal.v1.AttachmentReservationResolution"
+          }
+        },
+        "title": "ResolveAttachmentReservationRequest",
+        "additionalProperties": false
+      },
+      "molotalk.v1.Attachment": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "title": "id",
+            "description": "molotalk.v1.ulid = true // must be a ULID\n"
+          },
+          "purpose": {
+            "not": {
+              "enum": [
+                "ATTACHMENT_PURPOSE_UNSPECIFIED"
+              ]
+            },
+            "title": "purpose",
+            "$ref": "#/components/schemas/molotalk.v1.AttachmentPurpose"
+          },
+          "status": {
+            "not": {
+              "enum": [
+                "ATTACHMENT_STATUS_UNSPECIFIED"
+              ]
+            },
+            "title": "status",
+            "$ref": "#/components/schemas/molotalk.v1.AttachmentStatus"
+          },
+          "filename": {
+            "type": "string",
+            "title": "filename",
+            "minLength": 1
+          },
+          "contentType": {
+            "type": "string",
+            "title": "content_type",
+            "minLength": 1
+          },
+          "sizeBytes": {
+            "type": "integer",
+            "title": "size_bytes",
+            "maximum": 20971520,
+            "minimum": 0,
+            "format": "int32"
+          },
+          "hasThumbnail": {
+            "type": "boolean",
+            "title": "has_thumbnail"
+          }
+        },
+        "title": "Attachment",
+        "additionalProperties": false
+      },
+      "molotalk.v1.AttachmentPurpose": {
+        "type": "string",
+        "title": "AttachmentPurpose",
+        "enum": [
+          "ATTACHMENT_PURPOSE_UNSPECIFIED",
+          "ATTACHMENT_PURPOSE_AVATAR",
+          "ATTACHMENT_PURPOSE_MESSAGE_ATTACHMENT"
+        ]
+      },
+      "molotalk.v1.AttachmentStatus": {
+        "type": "string",
+        "title": "AttachmentStatus",
+        "enum": [
+          "ATTACHMENT_STATUS_UNSPECIFIED",
+          "ATTACHMENT_STATUS_PENDING",
+          "ATTACHMENT_STATUS_READY",
+          "ATTACHMENT_STATUS_REJECTED"
+        ]
       },
       "molotalk.v1.ReadState": {
         "type": "object",
@@ -459,6 +608,128 @@
         }
       }
     },
+    "/molotalk.internal.v1.MediaInternalService/ReserveAttachments": {
+      "post": {
+        "tags": [
+          "molotalk.internal.v1.MediaInternalService"
+        ],
+        "summary": "ReserveAttachments",
+        "operationId": "molotalk.internal.v1.MediaInternalService.ReserveAttachments",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/molotalk.internal.v1.ReserveAttachmentsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/molotalk.internal.v1.ReserveAttachmentsResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/molotalk.internal.v1.MediaInternalService/ResolveAttachmentReservation": {
+      "post": {
+        "tags": [
+          "molotalk.internal.v1.MediaInternalService"
+        ],
+        "summary": "ResolveAttachmentReservation",
+        "operationId": "molotalk.internal.v1.MediaInternalService.ResolveAttachmentReservation",
+        "parameters": [
+          {
+            "name": "Connect-Protocol-Version",
+            "in": "header",
+            "description": "Define the version of the Connect protocol",
+            "schema": {
+              "$ref": "#/components/schemas/connect-protocol-version"
+            },
+            "example": 1
+          },
+          {
+            "name": "Connect-Timeout-Ms",
+            "in": "header",
+            "description": "Define the timeout, in ms",
+            "schema": {
+              "$ref": "#/components/schemas/connect-timeout-header"
+            },
+            "example": 1000
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/molotalk.internal.v1.ResolveAttachmentReservationRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "default": {
+            "description": "Error",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/connect.error"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/google.protobuf.Empty"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/molotalk.internal.v1.PresenceInternalService/Disconnect": {
       "post": {
         "tags": [
@@ -591,6 +862,9 @@
     },
     {
       "name": "molotalk.internal.v1.PresenceInternalService"
+    },
+    {
+      "name": "molotalk.internal.v1.MediaInternalService"
     }
   ]
 }

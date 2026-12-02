@@ -62,13 +62,18 @@ func validEndpoint(u *url.URL, err error) bool {
 
 func (s *Store) Check(ctx context.Context) error {
 	// List only the allowed prefix so health checks use the same permissions as reconciliation.
-	_, err := s.client.ListObjectsV2(ctx, &awss3.ListObjectsV2Input{
-		Bucket: &s.bucket, Prefix: aws.String(media.CandidatePrefix), MaxKeys: aws.Int32(1),
-	})
-	return objectError(err)
+	for _, prefix := range []string{media.CandidatePrefix, media.MessageCandidatePrefix} {
+		_, err := s.client.ListObjectsV2(ctx, &awss3.ListObjectsV2Input{
+			Bucket: &s.bucket, Prefix: aws.String(prefix), MaxKeys: aws.Int32(1),
+		})
+		if err != nil {
+			return objectError(err)
+		}
+	}
+	return nil
 }
 
-func (s *Store) Sign(ctx context.Context, method, key, contentType string, ttl time.Duration) (string, error) {
+func (s *Store) Sign(ctx context.Context, method, key, header string, ttl time.Duration) (string, error) {
 	if ttl <= 0 {
 		return "", media.ErrState
 	}
@@ -76,13 +81,16 @@ func (s *Store) Sign(ctx context.Context, method, key, contentType string, ttl t
 	target.Path = "/" + s.bucket + "/" + key
 	query := target.Query()
 	query.Set("X-Amz-Expires", strconv.FormatInt(int64((ttl+time.Second-1)/time.Second), 10))
+	if method == http.MethodGet && header != "" {
+		query.Set("response-content-disposition", header)
+	}
 	target.RawQuery = query.Encode()
 	request, err := http.NewRequestWithContext(ctx, method, target.String(), nil)
 	if err != nil {
 		return "", media.ErrUnavailable
 	}
-	if contentType != "" {
-		request.Header.Set("Content-Type", contentType)
+	if method == http.MethodPut && header != "" {
+		request.Header.Set("Content-Type", header)
 	}
 	signed, _, err := s.signer.PresignHTTP(ctx, s.identity, request, "UNSIGNED-PAYLOAD", "s3", region, s.clock.Now(),
 		func(options *v4.SignerOptions) { options.DisableURIPathEscaping = true })
@@ -119,8 +127,17 @@ func (s *Store) Delete(ctx context.Context, key string) error {
 }
 
 func (s *Store) WalkCandidates(ctx context.Context, before time.Time, visit func(string) error) error {
+	for _, prefix := range []string{media.CandidatePrefix, media.MessageCandidatePrefix} {
+		if err := s.walkPrefix(ctx, prefix, before, visit); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *Store) walkPrefix(ctx context.Context, prefix string, before time.Time, visit func(string) error) error {
 	pages := awss3.NewListObjectsV2Paginator(s.client, &awss3.ListObjectsV2Input{
-		Bucket: &s.bucket, Prefix: aws.String(media.CandidatePrefix),
+		Bucket: &s.bucket, Prefix: aws.String(prefix),
 	})
 	for pages.HasMorePages() {
 		page, err := pages.NextPage(ctx)

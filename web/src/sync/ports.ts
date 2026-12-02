@@ -85,7 +85,7 @@ export interface MessagePage {
 }
 
 export interface MessageApi {
-  send(chatId: string, clientId: string, text: string): Promise<ChatMessage>;
+  send(chatId: string, clientId: string, text: string, attachmentIds?: string[], signal?: AbortSignal): Promise<ChatMessage>;
   edit(chatId: string, messageId: string, expectedRevision: number, text: string): Promise<ChatMessage>;
   remove(chatId: string, messageId: string): Promise<{ id: string; revision: number }>;
   read(chatId: string, query: MessageQuery, signal: AbortSignal): Promise<MessagePage>;

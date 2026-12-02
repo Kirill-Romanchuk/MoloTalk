@@ -69,7 +69,7 @@ test("OpenAPI separates RPC namespaces and keeps upload sizes as JSON numbers", 
 
   for (const [document, namespace, count] of [
     [publicAPI, "/molotalk.v1.", 29],
-    [internalAPI, "/molotalk.internal.v1.", 5],
+    [internalAPI, "/molotalk.internal.v1.", 7],
   ]) {
     const paths = Object.entries(document.paths);
     assert.equal(paths.length, count);

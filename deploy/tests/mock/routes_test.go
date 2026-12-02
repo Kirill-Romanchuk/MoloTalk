@@ -112,7 +112,10 @@ func TestAvatarProxyAcceptsOnlyScopedRoutesOnItsListener(t *testing.T) {
 					"handle":[{"handler":"subroute","routes":[%s]}]}]},
 				"s3":{"listen":[%q],"routes":[{"match":[{"host":["localhost"]}],
 					"handle":[{"handler":"subroute","routes":[%s,%s]}]}]}
-			}}}}`, proxyRule("", "gateway:8085", "/ws"), tt.listen, tt.first, proxyRule("GET", "minio:9000", download))
+			}}}}`, proxyRule("", "gateway:8085", "/ws"), tt.listen, tt.first,
+				proxyRule("GET", "minio:9000", download)+","+
+					proxyRule("PUT", "minio:9000", "/molotalk/messages/temp/*")+","+
+					proxyRule("GET", "minio:9000", "/molotalk/messages/versions/*"))
 			err := checkCaddyRoutes([]byte(config), nil)
 			if tt.want == "" && err != nil || tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)) {
 				t.Fatalf("checkCaddyRoutes error = %v, want %q", err, tt.want)

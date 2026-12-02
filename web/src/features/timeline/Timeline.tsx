@@ -4,6 +4,7 @@ import { useAppState, useMessageActions, useReceiptActions } from "../../app/App
 import type { ChatMessage, ReceiptSummary } from "../../state/store";
 import { validEditText } from "../../sync/messageActions";
 import { Avatar } from "../access/Avatar";
+import { MessageFile } from "./MessageFile";
 
 const timeLabel = new Intl.DateTimeFormat("ru", { hour: "2-digit", minute: "2-digit" });
 
@@ -54,7 +55,15 @@ function MessageRow({ item, own, summary }: { item: ChatMessage; own: boolean; s
         {item.editedAt !== undefined && <small>изменено</small>}
         {own && <small className="receipt-status" role="status">{statusLabel(summary)}</small>}
       </div>
-      <p>{item.text}</p>
+      {item.text && <p>{item.text}</p>}
+      {item.attachments?.length ? (
+        <ul className="message-files" aria-label="Вложения сообщения">
+          {item.attachments.map((file) => (
+            <MessageFile key={file.id} chatId={item.chatId} messageId={item.id} file={file}
+              linked={item.attachmentsLinked === true} />
+          ))}
+        </ul>
+      ) : null}
       {own && (draft ? (
         <form className="message-editor" aria-label="Правка сообщения" onSubmit={(event) => {
           event.preventDefault();

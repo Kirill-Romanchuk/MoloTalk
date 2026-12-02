@@ -24,17 +24,19 @@ type Member struct {
 
 // Message — сообщение чата.
 type Message struct {
-	ID             string
-	ChatID         string
-	Author         string
-	ClientID       string
-	Body           string
-	Version        int
-	CreatedAt      time.Time
-	EditedAt       *time.Time
-	DeletedAt      *time.Time
-	AuthorProfile  Member
-	ReceiptSummary *ReceiptSummary
+	ID                string
+	ChatID            string
+	Author            string
+	ClientID          string
+	Body              string
+	Version           int
+	CreatedAt         time.Time
+	EditedAt          *time.Time
+	DeletedAt         *time.Time
+	AuthorProfile     Member
+	ReceiptSummary    *ReceiptSummary
+	Attachments       []MessageAttachment
+	AttachmentsLinked bool
 }
 
 // MessageRepository хранит сообщения.
@@ -47,20 +49,23 @@ type MessageRepository interface {
 
 // Deps задаёт зависимости модуля Chat.
 type Deps struct {
-	Dialogs       DialogRepository
-	Texts         TextRepository
-	Events        MessageEvents
-	Access        DialogAccessRepository
-	CursorKey     []byte
-	Groups        GroupRepository
-	GroupEvents   GroupEvents
-	Messages      MessageRepository
-	Receipts      ReceiptRepository
-	ReceiptEvents ReceiptEvents
-	UnitOfWork    GroupUnitOfWork
-	Chooser       chooser.MemberChooser
-	Clock         clock.Clock
-	IDs           idgen.IDGenerator
+	Dialogs                DialogRepository
+	Texts                  TextRepository
+	Events                 MessageEvents
+	Access                 DialogAccessRepository
+	CursorKey              []byte
+	Groups                 GroupRepository
+	GroupEvents            GroupEvents
+	Messages               MessageRepository
+	Receipts               ReceiptRepository
+	ReceiptEvents          ReceiptEvents
+	UnitOfWork             GroupUnitOfWork
+	Chooser                chooser.MemberChooser
+	Clock                  clock.Clock
+	IDs                    idgen.IDGenerator
+	AttachmentCommands     AttachmentCommands
+	Media                  AttachmentMedia
+	AttachmentSendDisabled bool
 }
 
 // Module — прикладной модуль Chat.

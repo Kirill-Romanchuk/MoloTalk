@@ -27,9 +27,9 @@ cat >"$policy" <<JSON
   "Version": "2012-10-17",
   "Statement": [
     {"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject"],
-      "Resource":"arn:aws:s3:::${MINIO_BUCKET}/avatars/*"},
+      "Resource":["arn:aws:s3:::${MINIO_BUCKET}/avatars/*","arn:aws:s3:::${MINIO_BUCKET}/messages/*"]},
     {"Effect":"Allow","Action":["s3:ListBucket"],"Resource":"arn:aws:s3:::${MINIO_BUCKET}",
-      "Condition":{"StringLike":{"s3:prefix":"avatars/versions/*"}}}
+      "Condition":{"StringLike":{"s3:prefix":["avatars/versions/*","messages/versions/*"]}}}
   ]
 }
 JSON

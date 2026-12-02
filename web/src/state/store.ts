@@ -48,11 +48,30 @@ export interface ChatMessage {
   createdAt: number;
   editedAt?: number;
   receiptSummary?: ReceiptSummary;
+  attachments?: MessageAttachment[];
+  attachmentsLinked?: boolean;
+}
+
+export interface MessageAttachment {
+  id: string;
+  filename: string;
+  contentType: string;
+  sizeBytes: number;
+  hasThumbnail: boolean;
+}
+
+export interface DraftFile {
+  key: string;
+  name: string;
+  status: "uploading" | "ready" | "failed";
+  attachmentId?: string;
 }
 
 export interface MessageDraft {
   text: string;
   pending?: { id: string; status: "sending" | "failed" };
+  files?: DraftFile[];
+  fileError?: "format" | "size" | "count";
 }
 
 export interface MessageHistory {
@@ -111,11 +130,14 @@ function cloneState(state: AppState): AppState {
     dialogList: { ...state.dialogList },
     dialogCard: { ...state.dialogCard, chat: state.dialogCard.chat ? cloneChat(state.dialogCard.chat) : null },
     dialogSearch: { ...state.dialogSearch, users: state.dialogSearch.users.map((user) => ({ ...user })) },
-    history: { ...state.history, items: state.history.items.map((item) => ({ ...item })) },
+    history: { ...state.history, items: state.history.items.map((item) => ({
+      ...item, attachments: item.attachments?.map((file) => ({ ...file })),
+    })) },
     receiptSummaries: { ...state.receiptSummaries },
     unreadCounts: { ...state.unreadCounts },
     drafts: Object.fromEntries(Object.entries(state.drafts).map(([id, draft]) => [
-      id, { ...draft, pending: draft.pending ? { ...draft.pending } : undefined },
+      id, { ...draft, pending: draft.pending ? { ...draft.pending } : undefined,
+        files: draft.files?.map((file) => ({ ...file })) },
     ])),
     messages: Object.fromEntries(
       Object.entries(state.messages).map(([chatId, ids]) => [chatId, [...ids]]),

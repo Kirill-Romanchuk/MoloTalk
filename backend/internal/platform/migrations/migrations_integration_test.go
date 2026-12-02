@@ -170,6 +170,55 @@ func TestAccountFieldsUpgradeFromEmptyInitialSchema(t *testing.T) {
 	}
 }
 
+func TestMessageAttachmentsUpgradePreservesExistingTextAndAvatar(t *testing.T) {
+	db := testenv.Shared(t).NewDatabase(t)
+	ctx := t.Context()
+	before := fstest.MapFS{}
+	for _, name := range []string{
+		"00001_initial_schema.sql", "00002_public_username_private_email.sql", "00003_avatar_lifecycle.sql",
+	} {
+		data, err := sqlmigrations.Files.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		before[name] = &fstest.MapFile{Data: data}
+	}
+	if err := migrations.ApplyFS(ctx, db, before); err != nil {
+		t.Fatal(err)
+	}
+	const user = "01ARZ3NDEKTSV4RRFFQ69G5FA1"
+	const avatar = "01ARZ3NDEKTSV4RRFFQ69G5FA2"
+	const chat = "01ARZ3NDEKTSV4RRFFQ69G5FA3"
+	const message = "01ARZ3NDEKTSV4RRFFQ69G5FA4"
+	mustExec(t, db, `INSERT INTO users (id, username, email, display_name, created_at)
+		VALUES ($1,'alice','alice@example.test','Alice',now())`, user)
+	mustExec(t, db, `INSERT INTO channels (id, created_by_id, kind, direct_pair_key, created_at)
+		VALUES ($1,$2,'DIRECT','direct-upgrade-test',now())`, chat, user)
+	mustExec(t, db, `INSERT INTO messages (id,channel_id,author_id,client_message_id,text,revision,created_at,request_hash)
+		VALUES ($1,$2,$3,$1,'previous text',1,now(),'previous hash')`, message, chat, user)
+	mustExec(t, db, `INSERT INTO attachments
+		(id,uploader_id,purpose,status,object_key,filename,content_type,size_bytes,created_at,upload_expires_at)
+		VALUES ($1,$2,'AVATAR','READY','avatars/versions/old/original','old.png','image/png',42,now(),now())`, avatar, user)
+	mustExec(t, db, `UPDATE users SET avatar_attachment_id = $1 WHERE id = $2`, avatar, user)
+	for range 2 {
+		if err := migrations.Apply(ctx, db); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var body, key string
+	if err := db.QueryRowContext(ctx, `SELECT m.text, a.object_key FROM messages m
+		JOIN users u ON u.id = m.author_id JOIN attachments a ON a.id = u.avatar_attachment_id
+		WHERE m.id = $1`, message).Scan(&body, &key); err != nil || body != "previous text" || key != "avatars/versions/old/original" {
+		t.Fatalf("existing data changed: text=%q key=%q err=%v", body, key, err)
+	}
+	var versions, commands int
+	if err := db.QueryRowContext(ctx, `SELECT
+		(SELECT count(*) FROM goose_db_version WHERE version_id = 4),
+		(SELECT count(*) FROM chat_attachment_commands)`).Scan(&versions, &commands); err != nil || versions != 1 || commands != 0 {
+		t.Fatalf("version=%d commands=%d err=%v", versions, commands, err)
+	}
+}
+
 func TestMigrateDiagnosticsHidesSecret(t *testing.T) {
 	binary := filepath.Join(t.TempDir(), "migrate.exe")
 	build := exec.Command("go", "build", "-o", binary, "../../../cmd/migrate")

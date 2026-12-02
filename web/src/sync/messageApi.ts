@@ -31,6 +31,9 @@ export function messageFromWire(message: Message): ChatMessage {
     createdAt: message.createdAt ? timestampMs(message.createdAt) : 0,
     editedAt: message.editedAt ? timestampMs(message.editedAt) : undefined,
     receiptSummary: message.receiptSummary && receiptSummaryFromWire(message.receiptSummary),
+    attachments: message.deletedAt ? undefined : message.attachments.map(({ id, filename, contentType, sizeBytes, hasThumbnail }) =>
+      ({ id, filename, contentType, sizeBytes, hasThumbnail })),
+    attachmentsLinked: !message.deletedAt && message.attachmentsLinked,
   };
 }
 
@@ -42,8 +45,8 @@ export function createMessageApi(transport: Transport, session: () => Promise<Di
     return { signal, timeoutMs: 8_000, headers: { Authorization: "Bearer " + current.accessToken } };
   }
   return {
-    async send(chatId, clientId, text) {
-      const response = await client.sendMessage({ chatId, clientMessageId: clientId, text }, await authorized());
+    async send(chatId, clientId, text, attachmentIds, signal) {
+      const response = await client.sendMessage({ chatId, clientMessageId: clientId, text, attachmentIds }, await authorized(signal));
       if (!response.message) throw new ConnectError("message missing", Code.DataLoss);
       return messageFromWire(response.message);
     },

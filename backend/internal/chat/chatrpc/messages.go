@@ -105,7 +105,15 @@ func messageView(item chat.Message, includeSummary bool) *v1.Message {
 		view.DeletedAt = timestamppb.New(*item.DeletedAt)
 	} else {
 		view.Text = proto.String(item.Body)
-		view.AttachmentsLinked = true
+		view.AttachmentsLinked = len(item.Attachments) == 0 || item.AttachmentsLinked
+		for _, file := range item.Attachments {
+			view.Attachments = append(view.Attachments, &v1.Attachment{
+				Id: file.ID, Filename: file.Filename, ContentType: file.ContentType,
+				SizeBytes: file.SizeBytes, HasThumbnail: file.HasThumbnail,
+				Purpose: v1.AttachmentPurpose_ATTACHMENT_PURPOSE_MESSAGE_ATTACHMENT,
+				Status:  v1.AttachmentStatus_ATTACHMENT_STATUS_READY,
+			})
+		}
 		if includeSummary && item.ReceiptSummary != nil {
 			view.ReceiptSummary = receiptSummaryView(*item.ReceiptSummary)
 		}
@@ -130,7 +138,7 @@ func messageError(err error) error {
 	case errors.Is(err, chat.ErrMessageConflict):
 		return connect.NewError(connect.CodeAlreadyExists, "message key already used for a different command")
 	case errors.Is(err, chat.ErrAttachmentsPending):
-		return connect.NewError(connect.CodeFailedPrecondition, "attachments are not supported yet")
+		return connect.NewError(connect.CodeFailedPrecondition, chat.ErrAttachmentsPending.Error())
 	case errors.Is(err, chat.ErrChatClosed):
 		return connect.NewError(connect.CodeFailedPrecondition, "chat is closed")
 	default:

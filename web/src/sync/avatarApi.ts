@@ -17,6 +17,24 @@ export interface AvatarApi {
   thumbnail(token: string, id: string, signal: AbortSignal): Promise<Blob>;
 }
 
+export interface MessageFileApi extends AvatarApi {
+  download(token: string, id: string, signal: AbortSignal): Promise<Blob>;
+}
+
+export const MAX_MESSAGE_FILE_BYTES = 20 * 1024 * 1024;
+export const MESSAGE_FILE_ACCEPT = ".jpg,.jpeg,.png,.gif,.pdf,.docx";
+
+const messageTypes: Record<string, string> = {
+  jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", gif: "image/gif", pdf: "application/pdf",
+  docx: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+};
+
+export function messageFileContentType(filename: string): string | undefined {
+  const dot = filename.lastIndexOf(".");
+  const extension = filename.slice(dot + 1).toLowerCase();
+  return dot >= 0 && Object.hasOwn(messageTypes, extension) ? messageTypes[extension] : undefined;
+}
+
 function options(token: string, signal: AbortSignal) {
   return { headers: { Authorization: "Bearer " + token }, timeoutMs: 35_000, signal };
 }
@@ -37,16 +55,34 @@ function browserOptions(signal: AbortSignal): RequestInit {
 }
 
 export function createAvatarApi(transport: Transport): AvatarApi {
+  return createFileApi(transport, AttachmentPurpose.AVATAR);
+}
+
+export function createMessageFileApi(transport: Transport): MessageFileApi {
+  return createFileApi(transport, AttachmentPurpose.MESSAGE_ATTACHMENT);
+}
+
+function createFileApi(transport: Transport, purpose: AttachmentPurpose): MessageFileApi {
   const client = createClient(MediaService, transport);
+  async function get(token: string, id: string, thumbnail: boolean, signal: AbortSignal) {
+    const link = await client.getDownloadURL({ attachmentId: id, thumbnail }, options(token, signal));
+    const response = await fetch(browserURL(link.url), browserOptions(signal));
+    if (!response.ok || (thumbnail && response.headers.get("Content-Type")?.split(";")[0] !== "image/png")) {
+      throw new ConnectError("attachment unavailable", Code.Unavailable);
+    }
+    return response.blob();
+  }
   return {
     async prepare(token, file, signal) {
+      const contentType = purpose === AttachmentPurpose.AVATAR ? file.type : messageFileContentType(file.name);
+      if (!contentType) throw new ConnectError("unsupported attachment type", Code.InvalidArgument);
       const upload = await client.prepareUpload({
-        filename: file.name, sizeBytes: file.size, contentType: file.type, purpose: AttachmentPurpose.AVATAR,
+        filename: file.name, sizeBytes: file.size, contentType, purpose,
       }, options(token, signal));
       const types = Object.entries(upload.requiredHeaders);
-      if (types.length !== 1 || types[0][0].toLowerCase() !== "content-type" || types[0][1] !== file.type ||
+      if (types.length !== 1 || types[0][0].toLowerCase() !== "content-type" || types[0][1] !== contentType ||
         !upload.attachmentId || !upload.uploadExpiresAt) {
-        throw new ConnectError("invalid avatar upload response", Code.DataLoss);
+        throw new ConnectError("invalid attachment upload response", Code.DataLoss);
       }
       return { id: upload.attachmentId, url: browserURL(upload.uploadUrl).href,
         expiresAt: timestampMs(upload.uploadExpiresAt), contentType: types[0][1] };
@@ -55,21 +91,17 @@ export function createAvatarApi(transport: Transport): AvatarApi {
       const response = await fetch(ticket.url, {
         ...browserOptions(signal), method: "PUT", headers: { "Content-Type": ticket.contentType }, body: file,
       });
-      if (!response.ok) throw new ConnectError("avatar upload failed", Code.Unavailable);
+      if (!response.ok) throw new ConnectError("attachment upload failed", Code.Unavailable);
     },
     async complete(token, id, signal) {
       const response = await client.completeUpload({ attachmentId: id }, options(token, signal));
       if (response.attachment?.id !== id || response.attachment.status !== AttachmentStatus.READY) {
-        throw new ConnectError("avatar is not ready", Code.FailedPrecondition);
+        throw new ConnectError("attachment is not ready", Code.FailedPrecondition);
       }
     },
     async thumbnail(token, id, signal) {
-      const link = await client.getDownloadURL({ attachmentId: id, thumbnail: true }, options(token, signal));
-      const response = await fetch(browserURL(link.url), browserOptions(signal));
-      if (!response.ok || response.headers.get("Content-Type")?.split(";")[0] !== "image/png") {
-        throw new ConnectError("avatar image unavailable", Code.Unavailable);
-      }
-      return response.blob();
+      return get(token, id, true, signal);
     },
+    download(token, id, signal) { return get(token, id, false, signal); },
   };
 }

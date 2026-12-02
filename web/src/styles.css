@@ -182,7 +182,7 @@ body {
   margin: 0;
   padding: 0;
 }
-.message-list li {
+.message-list > li {
   justify-self: start;
   max-width: 85%;
   padding: 0.55rem 0.75rem;
@@ -202,6 +202,29 @@ body {
   display: flex;
   align-items: baseline;
   gap: 0.65rem;
+}
+
+.composer-files-label,
+.composer-files li,
+.message-file {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  overflow-wrap: anywhere;
+}
+
+.composer-files,
+.message-files {
+  list-style: none;
+  padding: 0;
+  margin: .25rem 0;
+}
+
+.message-file img {
+  width: 4rem;
+  height: 4rem;
+  object-fit: contain;
 }
 .message-meta time,
 .message-meta small {

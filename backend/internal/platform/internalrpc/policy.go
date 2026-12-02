@@ -51,6 +51,12 @@ func ProposedPolicy() Policy {
 		internalconnect.PresenceInternalServiceDisconnectProcedure: {
 			ServiceGateway: {},
 		},
+		internalconnect.MediaInternalServiceReserveAttachmentsProcedure: {
+			ServiceChat: {},
+		},
+		internalconnect.MediaInternalServiceResolveAttachmentReservationProcedure: {
+			ServiceChat: {},
+		},
 	}
 }
 

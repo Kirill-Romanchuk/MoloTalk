@@ -2,6 +2,8 @@ import { fromBinary } from "@bufbuild/protobuf";
 import { timestampMs } from "@bufbuild/protobuf/wkt";
 import { expect, test, type Browser, type Page, type WebSocketRoute } from "@playwright/test";
 import { randomBytes } from "node:crypto";
+import { execFile } from "node:child_process";
+import { promisify } from "node:util";
 import { GatewayEnvelopeSchema } from "../../api/src/gen/molotalk/v1/gateway_pb.ts";
 
 const chatPath = /\/chats\/[0-9A-HJKMNP-TV-Z]{26}$/u;
@@ -203,6 +205,132 @@ async function imageFile(page: Page, mime: "image/png" | "image/jpeg", color: st
   }, { mime, color });
   return { name: mime === "image/png" ? "avatar.png" : "avatar.jpg", mimeType: mime, buffer: Buffer.from(image, "base64") };
 }
+
+test("message files recover after Chat and Media restart", async ({ browser, baseURL }) => {
+  test.setTimeout(125_000);
+  const mediaOrigin = process.env.MOLOTALK_E2E_MEDIA_ORIGIN;
+  const project = process.env.MOLOTALK_E2E_PROJECT;
+  const environment = process.env.MOLOTALK_E2E_ENV_FILE;
+  if (!baseURL || !mediaOrigin || !project || !environment) throw new Error("Missing isolated attachment environment");
+  const owner = account("files_owner");
+  const guest = account("files_guest");
+  const ownerContext = await localContext(browser, baseURL, mediaOrigin);
+  const guestContext = await localContext(browser, baseURL, mediaOrigin);
+  const preparePath = "/molotalk.v1.MediaService/GetDownloadURL";
+  const sendPath = "/molotalk.v1.ChatService/SendMessage";
+  const name = "restart-recovery.png";
+  const title = "Файлы группы";
+
+  try {
+    const alice = await ownerContext.newPage();
+    const bob = await guestContext.newPage();
+    const glive = await monitorChat(bob);
+    await Promise.all([[alice, owner], [bob, guest]].map(async ([page, user]) => {
+      await (page as Page).goto("/login");
+      await register(page as Page, user as typeof owner);
+    }));
+
+    await alice.getByRole("searchbox", { name: "Найти собеседника" }).fill(guest.username);
+    await alice.getByRole("button", { name: `${guest.name} (@${guest.username})` }).click();
+    await expect(alice).toHaveURL(chatPath);
+    const path = new URL(alice.url()).pathname;
+    await bob.goto(path);
+    await expect.poll(glive.readyCount).toBeGreaterThan(0);
+
+    const editor = alice.getByRole("form", { name: "Редактор" });
+    const pick = editor.getByLabel("Прикрепить файлы");
+    const submit = editor.getByRole("button", { name: "Отправить", exact: true });
+    const original = { ...await imageFile(alice, "image/png", "#2a7"), name };
+    const pending = bob.getByRole("status").filter({ hasText: "Ожидает привязки" });
+    const download = (page: Page, filename: string) => page.getByRole("button", { name: `Скачать ${filename}`, exact: true });
+    let sentId = "";
+    let attachmentId = "";
+    let command: unknown;
+    let ownerHeaders: Record<string, string>;
+
+    await test.step("attachment-accepted", async () => {
+      await expect(submit).toBeDisabled();
+      await pick.setInputFiles(original);
+      await expect(submit).toBeEnabled();
+      const response = alice.waitForResponse((response) => response.url().endsWith(sendPath) && response.ok());
+      await submit.click();
+      const accepted = await response;
+      command = accepted.request().postDataJSON();
+      ownerHeaders = { Authorization: (await accepted.request().allHeaders()).authorization,
+        "Connect-Protocol-Version": "1" };
+      const item = (await accepted.json()).message;
+      sentId = item.id;
+      attachmentId = item.attachments[0].id;
+      expect(item.attachmentsLinked ?? false).toBe(false);
+      expect(item.text ?? "").toBe("");
+      await expect(pending).toBeVisible();
+      await expect(download(bob, name)).toHaveCount(0);
+    });
+
+    await test.step("attachment-restart", async () => {
+      await glive.disconnect();
+      await promisify(execFile)("bash", ["../scripts/ci/restart-attachment-services.sh", project, environment],
+        { timeout: 55_000 });
+      glive.reconnect();
+      await expect(download(bob, name)).toBeVisible({ timeout: 42_000 });
+      await expect(bob.getByRole("img", { name, exact: true })).toBeVisible();
+      const response = await alice.request.post(sendPath, { data: command, headers: ownerHeaders });
+      expect(response.ok()).toBe(true);
+      const repeated = (await response.json()).message;
+      expect([repeated.id, repeated.attachmentsLinked]).toEqual([sentId, true]);
+      await expect(download(bob, name)).toHaveCount(1);
+      const saved = bob.waitForEvent("download");
+      await download(bob, name).click();
+      expect((await saved).suggestedFilename()).toBe(name);
+
+      const row = alice.locator(`[data-message-id="${sentId}"]`);
+      await row.getByRole("button", { name: "Удалить", exact: true }).click();
+      await expect(download(bob, name)).toHaveCount(0);
+      const denied = await alice.request.post(preparePath, { data: { attachmentId }, headers: ownerHeaders });
+      expect(denied.status()).toBe(404);
+    });
+
+    await test.step("attachment-group", async () => {
+      await alice.getByRole("button", { name: "Новая группа" }).click();
+      await alice.getByRole("textbox", { name: "Название группы" }).fill(title);
+      await alice.getByRole("searchbox", { name: "Найти участника" }).fill("@" + guest.username);
+      await alice.getByRole("button", { name: `Добавить ${guest.name} (@${guest.username})` }).click();
+      await alice.getByRole("button", { name: "Создать группу" }).click();
+      await expect(alice.getByRole("heading", { name: title })).toBeVisible();
+      const group = new URL(alice.url()).pathname;
+      const read = bob.waitForRequest((request) => request.url().endsWith("/molotalk.v1.ChatService/GetMessages"));
+      await bob.goto(group);
+      const guestHeaders = { Authorization: (await (await read).allHeaders()).authorization,
+        "Connect-Protocol-Version": "1" };
+      const files = Array.from({ length: 6 }, (_, index) => ({ ...original, name: `group-${index}.png` }));
+      await pick.setInputFiles(files);
+      await expect(editor.getByRole("alert")).toContainText("до пяти файлов");
+      await expect(editor.getByRole("list", { name: "Файлы черновика" }).getByRole("listitem")).toHaveCount(5);
+      await editor.getByLabel("Текст сообщения").fill("Сообщение с пятью файлами");
+      await expect(submit).toBeEnabled({ timeout: 25_000 });
+      const response = alice.waitForResponse((response) => response.url().endsWith(sendPath) && response.ok());
+      await submit.click();
+      const sent = (await (await response).json()).message;
+      expect(sent.attachments).toHaveLength(5);
+      for (const file of files.slice(0, 5)) await expect(download(bob, file.name)).toBeVisible();
+      const data = { attachmentId: sent.attachments[0].id };
+      const issued = await bob.request.post(preparePath, { data, headers: guestHeaders });
+      expect(issued.ok()).toBe(true);
+      const old = (await issued.json()).url;
+      await alice.getByText("Участники (2)", { exact: true }).click();
+      const member = alice.getByRole("list", { name: "Участники группы" }).getByRole("listitem")
+        .filter({ hasText: guest.name });
+      await member.getByRole("button", { name: "Исключить" }).click();
+      await expect(download(bob, files[0].name)).toHaveCount(0);
+      expect((await bob.request.post(preparePath, { data, headers: guestHeaders })).status()).toBe(404);
+      const previouslyIssued = await guestContext.request.get(old);
+      expect(previouslyIssued.ok()).toBe(true);
+      expect(Buffer.compare(await previouslyIssued.body(), original.buffer)).toBe(0);
+    });
+  } finally {
+    await Promise.all([ownerContext.close(), guestContext.close()]);
+  }
+});
 
 test("avatar upload, replacement and other-tab reconciliation", async ({ browser, baseURL }) => {
   test.setTimeout(155_000);

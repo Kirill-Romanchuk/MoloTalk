@@ -270,13 +270,13 @@ func TestRejectedU06IsAbsent(t *testing.T) {
 		WHERE contype = 'f' AND confrelid = 'public.messages'::regclass`).Scan(&referencing); err != nil {
 		t.Fatalf("check foreign keys: %v", err)
 	}
-	if referencing != 1 {
-		t.Fatalf("foreign keys referencing messages = %d, want 1", referencing)
+	if referencing != 2 {
+		t.Fatalf("foreign keys referencing messages = %d, want receipts and attachment commands", referencing)
 	}
 
 	var width int
 	if err := db.QueryRowContext(ctx, `
-		SELECT cardinality(confkey)
+		SELECT max(cardinality(confkey))
 		FROM pg_constraint
 		WHERE contype = 'f' AND confrelid = 'public.messages'::regclass`).Scan(&width); err != nil {
 		t.Fatalf("check key width: %v", err)

@@ -138,16 +138,18 @@ func checkCaddyRoutes(data []byte, public []publicRoute) error {
 	seen := make(map[string]bool, len(expected))
 	for _, server := range config.Apps.HTTP.Servers {
 		if slices.Equal(server.Listen, []string{":444"}) {
-			avatarRoutes := map[string]proxyTarget{
-				"/molotalk/avatars/temp/*":     {dial: "minio:9000", method: http.MethodPut},
-				"/molotalk/avatars/versions/*": {dial: "minio:9000", method: http.MethodGet},
+			objectRoutes := map[string]proxyTarget{
+				"/molotalk/avatars/temp/*":      {dial: "minio:9000", method: http.MethodPut},
+				"/molotalk/avatars/versions/*":  {dial: "minio:9000", method: http.MethodGet},
+				"/molotalk/messages/temp/*":     {dial: "minio:9000", method: http.MethodPut},
+				"/molotalk/messages/versions/*": {dial: "minio:9000", method: http.MethodGet},
 			}
-			avatarSeen := make(map[string]bool, len(avatarRoutes))
-			if err := visitProxyRoutes(server.Routes, nil, avatarRoutes, avatarSeen); err != nil {
+			objectSeen := make(map[string]bool, len(objectRoutes))
+			if err := visitProxyRoutes(server.Routes, nil, objectRoutes, objectSeen); err != nil {
 				return err
 			}
-			if len(avatarSeen) != len(avatarRoutes) {
-				return errors.New("S3 listener is missing an avatar route")
+			if len(objectSeen) != len(objectRoutes) {
+				return errors.New("S3 listener is missing an object route")
 			}
 			continue
 		}

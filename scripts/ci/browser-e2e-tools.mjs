@@ -68,7 +68,7 @@ async function reportServices() {
 
 async function reportBrowser(path) {
   const content = await readFile(path, "utf8");
-  const safeLine = /^browser (?:registration|live-delivery|reconnect|logout|scenario|group-setup|group-role|group-membership|group-removal|group-reconnect|avatar-setup|avatar-upload|avatar-commit-retry|avatar-reconcile|avatar-clear|avatar-visibility) (?:ok|failed|skipped) [0-9]+ms$/u;
+  const safeLine = /^browser (?:registration|live-delivery|reconnect|logout|scenario|group-setup|group-role|group-membership|group-removal|group-reconnect|avatar-setup|avatar-upload|avatar-commit-retry|avatar-reconcile|avatar-clear|avatar-visibility|attachment-accepted|attachment-restart|attachment-group) (?:ok|failed|skipped) [0-9]+ms$/u;
   for (const line of content.split(/\r?\n/u)) {
     if (safeLine.test(line)) console.log(line);
   }

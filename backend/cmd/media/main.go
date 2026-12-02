@@ -14,6 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	internalconnect "github.com/MoloTeam/MoloTalk/backend/gen/molotalk/internalrpc/v1/molotalkinternalv1connect"
 	"github.com/MoloTeam/MoloTalk/backend/gen/molotalk/v1/molotalkv1connect"
 	"github.com/MoloTeam/MoloTalk/backend/internal/media"
 	"github.com/MoloTeam/MoloTalk/backend/internal/media/mediarpc"
@@ -25,6 +26,8 @@ import (
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/config"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/httpserver"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/idgen"
+	"github.com/MoloTeam/MoloTalk/backend/internal/platform/internalrpc"
+	"github.com/MoloTeam/MoloTalk/backend/internal/platform/logging"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/rpc"
 )
 
@@ -50,6 +53,20 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 	if err != nil {
 		return bootstrap.Application{}, err
 	}
+	settings, err := internalrpc.Load(os.Getenv)
+	if err != nil {
+		return bootstrap.Application{}, err
+	}
+	var chat media.ChatAccess
+	if address := os.Getenv("MEDIA_CHAT_URL"); address != "" {
+		clientSettings := settings
+		clientSettings.ExpectedService = internalrpc.ServiceChat
+		client, err := clientSettings.NewConnectClient(address)
+		if err != nil {
+			return bootstrap.Application{}, fmt.Errorf("media: configure Chat mTLS: %w", err)
+		}
+		chat = mediarpc.ChatAccess{Client: internalconnect.NewChatInternalServiceClient(client)}
+	}
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
 		return bootstrap.Application{}, errors.New("media: DATABASE_URL is required")
@@ -59,8 +76,27 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 		return bootstrap.Application{}, errors.New("media: invalid database configuration")
 	}
 	store := postgres.New(pool)
-	module := media.New(media.Deps{Attachments: store, Objects: objects, Clock: clk, IDs: idgen.NewSystem(clk)})
+	deps := media.Deps{Attachments: store, Objects: objects, Clock: clk, IDs: idgen.NewSystem(clk), Chat: chat, Reservations: store}
+	if chat != nil {
+		deps.MessageFiles = store
+	}
+	module := media.New(deps)
 	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	handler := mediarpc.New(module, verify, logger)
+	var internal *bootstrap.Internal
+	if settings.Enabled {
+		policy := internalrpc.ProposedPolicy()
+		server, err := internalrpc.NewServer(internalrpc.Policy{
+			internalconnect.MediaInternalServiceReserveAttachmentsProcedure:           policy[internalconnect.MediaInternalServiceReserveAttachmentsProcedure],
+			internalconnect.MediaInternalServiceResolveAttachmentReservationProcedure: policy[internalconnect.MediaInternalServiceResolveAttachmentReservationProcedure],
+		}, internalrpc.WithLogger(logging.New(os.Stdout, config.Media.Name)))
+		if err != nil {
+			pool.Close()
+			return bootstrap.Application{}, err
+		}
+		internalconnect.RegisterMediaInternalServiceHandler(server.Connect(), handler)
+		internal = &bootstrap.Internal{Settings: settings, Server: server}
+	}
 	done := make(chan struct{})
 	go func() {
 		defer close(done)
@@ -68,9 +104,10 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 	}()
 	return bootstrap.Application{
 		Readiness: []httpserver.ReadinessCheck{store, objects},
+		Internal:  internal,
 		Register: func(routes *httpserver.Routes) error {
 			server := rpc.NewServer()
-			molotalkv1connect.RegisterMediaServiceHandler(server, mediarpc.New(module, verify, logger))
+			molotalkv1connect.RegisterMediaServiceHandler(server, handler)
 			rpc.Mount(routes, server)
 			return nil
 		},

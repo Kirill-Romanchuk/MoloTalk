@@ -70,8 +70,13 @@ func (m *Module) CheckChatAccess(ctx context.Context, actorID, dialogID string, 
 		return false, ErrInvalidDialogInput
 	}
 	if attachmentID != nil {
-		// Attachment binding is a separate use case. Membership alone cannot grant access.
-		return false, nil
+		if !validDialogID(*attachmentID) {
+			return false, ErrInvalidDialogInput
+		}
+		if m.deps.AttachmentCommands == nil {
+			return false, nil
+		}
+		return m.deps.AttachmentCommands.AllowsLinkedAttachment(ctx, actorID, dialogID, *attachmentID)
 	}
 	if m.deps.Access == nil {
 		return false, ErrDialogUnavailable

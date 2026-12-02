@@ -16,14 +16,34 @@ services:
   chat:
     environment:
       CHAT_NATS_URL: nats://nats:4222
+      CHAT_MEDIA_URL: https://media:9443
       INTERNAL_RPC_ENABLED: "true"
       INTERNAL_RPC_ADDR: 0.0.0.0:9443
       INTERNAL_RPC_SERVER_CERT_FILE: /run/secrets/chat_internal_cert
       INTERNAL_RPC_SERVER_KEY_FILE: /run/secrets/chat_internal_key
       INTERNAL_RPC_CLIENT_CA_FILE: /run/secrets/gateway_internal_ca
+      INTERNAL_RPC_CLIENT_CERT_FILE: /run/secrets/chat_internal_cert
+      INTERNAL_RPC_CLIENT_KEY_FILE: /run/secrets/chat_internal_key
+      INTERNAL_RPC_SERVER_CA_FILE: /run/secrets/gateway_internal_ca
     secrets:
       - chat_internal_cert
       - chat_internal_key
+      - gateway_internal_ca
+
+  media:
+    environment:
+      MEDIA_CHAT_URL: https://chat:9443
+      INTERNAL_RPC_ENABLED: "true"
+      INTERNAL_RPC_ADDR: 0.0.0.0:9443
+      INTERNAL_RPC_SERVER_CERT_FILE: /run/secrets/media_internal_cert
+      INTERNAL_RPC_SERVER_KEY_FILE: /run/secrets/media_internal_key
+      INTERNAL_RPC_CLIENT_CA_FILE: /run/secrets/gateway_internal_ca
+      INTERNAL_RPC_CLIENT_CERT_FILE: /run/secrets/media_internal_cert
+      INTERNAL_RPC_CLIENT_KEY_FILE: /run/secrets/media_internal_key
+      INTERNAL_RPC_SERVER_CA_FILE: /run/secrets/gateway_internal_ca
+    secrets:
+      - media_internal_cert
+      - media_internal_key
       - gateway_internal_ca
 
   gateway:
@@ -59,3 +79,7 @@ secrets:
     file: ${GATEWAY_TLS_DIR:-./deploy/data/gateway-tls}/gateway.pem
   gateway_internal_key:
     file: ${GATEWAY_TLS_DIR:-./deploy/data/gateway-tls}/gateway.key
+  media_internal_cert:
+    file: ${GATEWAY_TLS_DIR:-./deploy/data/gateway-tls}/media.pem
+  media_internal_key:
+    file: ${GATEWAY_TLS_DIR:-./deploy/data/gateway-tls}/media.key

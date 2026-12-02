@@ -16,9 +16,12 @@ openssl req -x509 -new -newkey ed25519 -nodes -days 30 -subj /CN=molotalk-local-
   -addext basicConstraints=critical,CA:TRUE -addext keyUsage=critical,keyCertSign,cRLSign \
   -keyout "$staging/ca.key" -out "$staging/files/ca.pem"
 
-for service in auth chat gateway; do
+for service in auth chat gateway media; do
   usage=serverAuth
-  if test "$service" = gateway; then usage=clientAuth; fi
+  case "$service" in
+    gateway) usage=clientAuth ;;
+    chat|media) usage=serverAuth,clientAuth ;;
+  esac
   openssl req -new -newkey ed25519 -nodes -subj "/CN=$service" \
     -keyout "$staging/files/$service.key" -out "$staging/$service.csr"
   cat > "$staging/extensions" <<CONFIG

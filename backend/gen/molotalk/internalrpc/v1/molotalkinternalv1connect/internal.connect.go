@@ -19,6 +19,8 @@ const (
 	ChatInternalServiceName = "molotalk.internal.v1.ChatInternalService"
 	// PresenceInternalServiceName is the fully-qualified name of the PresenceInternalService service.
 	PresenceInternalServiceName = "molotalk.internal.v1.PresenceInternalService"
+	// MediaInternalServiceName is the fully-qualified name of the MediaInternalService service.
+	MediaInternalServiceName = "molotalk.internal.v1.MediaInternalService"
 )
 
 // These constants are the procedure names of the RPCs defined in this package. They're exposed at
@@ -44,6 +46,12 @@ const (
 	// PresenceInternalServiceDisconnectProcedure is the procedure name of the PresenceInternalService's
 	// Disconnect RPC.
 	PresenceInternalServiceDisconnectProcedure = "/molotalk.internal.v1.PresenceInternalService/Disconnect"
+	// MediaInternalServiceReserveAttachmentsProcedure is the procedure name of the
+	// MediaInternalService's ReserveAttachments RPC.
+	MediaInternalServiceReserveAttachmentsProcedure = "/molotalk.internal.v1.MediaInternalService/ReserveAttachments"
+	// MediaInternalServiceResolveAttachmentReservationProcedure is the procedure name of the
+	// MediaInternalService's ResolveAttachmentReservation RPC.
+	MediaInternalServiceResolveAttachmentReservationProcedure = "/molotalk.internal.v1.MediaInternalService/ResolveAttachmentReservation"
 )
 
 var (
@@ -319,6 +327,110 @@ func (h presenceInternalServiceHandler) disconnect(ctx context.Context, _ connec
 		return err
 	}
 	res, err := h.svc.Disconnect(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+var (
+	mediaInternalServiceReserveAttachmentsSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_molotalk_internal_v1_internal_proto.Services().ByName("MediaInternalService").Methods().ByName("ReserveAttachments"),
+			Procedure:  MediaInternalServiceReserveAttachmentsProcedure,
+		}
+	})
+	mediaInternalServiceResolveAttachmentReservationSpec = sync.OnceValue(func() connect.Spec {
+		return connect.Spec{
+			StreamType: connect.StreamTypeUnary,
+			Schema:     v1.File_molotalk_internal_v1_internal_proto.Services().ByName("MediaInternalService").Methods().ByName("ResolveAttachmentReservation"),
+			Procedure:  MediaInternalServiceResolveAttachmentReservationProcedure,
+		}
+	})
+)
+
+// MediaInternalServiceClient is a client for the molotalk.internal.v1.MediaInternalService service.
+type MediaInternalServiceClient interface {
+	ReserveAttachments(context.Context, *v1.ReserveAttachmentsRequest) (*v1.ReserveAttachmentsResponse, error)
+	ResolveAttachmentReservation(context.Context, *v1.ResolveAttachmentReservationRequest) (*emptypb.Empty, error)
+}
+
+// NewMediaInternalServiceClient constructs a client for the
+// molotalk.internal.v1.MediaInternalService service. Multiple service clients may share a single
+// connect.Client.
+func NewMediaInternalServiceClient(client *connect.Client) MediaInternalServiceClient {
+	return &mediaInternalServiceClient{client: client}
+}
+
+// MediaInternalServiceHandler is an implementation of the molotalk.internal.v1.MediaInternalService
+// service.
+type MediaInternalServiceHandler interface {
+	ReserveAttachments(context.Context, *v1.ReserveAttachmentsRequest) (*v1.ReserveAttachmentsResponse, error)
+	ResolveAttachmentReservation(context.Context, *v1.ResolveAttachmentReservationRequest) (*emptypb.Empty, error)
+}
+
+// RegisterMediaInternalServiceHandler registers svc as the
+// molotalk.internal.v1.MediaInternalService implementation on server.
+func RegisterMediaInternalServiceHandler(server *connect.Server, svc MediaInternalServiceHandler) {
+	adapter := mediaInternalServiceHandler{svc: svc}
+	server.Register(
+		connect.Method{Spec: mediaInternalServiceReserveAttachmentsSpec(), Handler: adapter.reserveAttachments},
+		connect.Method{Spec: mediaInternalServiceResolveAttachmentReservationSpec(), Handler: adapter.resolveAttachmentReservation},
+	)
+}
+
+// UnimplementedMediaInternalServiceHandler returns CodeUnimplemented from all methods.
+type UnimplementedMediaInternalServiceHandler struct{}
+
+func (UnimplementedMediaInternalServiceHandler) ReserveAttachments(context.Context, *v1.ReserveAttachmentsRequest) (*v1.ReserveAttachmentsResponse, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "molotalk.internal.v1.MediaInternalService.ReserveAttachments is not implemented")
+}
+
+func (UnimplementedMediaInternalServiceHandler) ResolveAttachmentReservation(context.Context, *v1.ResolveAttachmentReservationRequest) (*emptypb.Empty, error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, "molotalk.internal.v1.MediaInternalService.ResolveAttachmentReservation is not implemented")
+}
+
+type mediaInternalServiceClient struct {
+	client *connect.Client
+}
+
+func (c *mediaInternalServiceClient) ReserveAttachments(ctx context.Context, req *v1.ReserveAttachmentsRequest) (*v1.ReserveAttachmentsResponse, error) {
+	var res v1.ReserveAttachmentsResponse
+	if err := c.client.CallUnary(ctx, mediaInternalServiceReserveAttachmentsSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+func (c *mediaInternalServiceClient) ResolveAttachmentReservation(ctx context.Context, req *v1.ResolveAttachmentReservationRequest) (*emptypb.Empty, error) {
+	var res emptypb.Empty
+	if err := c.client.CallUnary(ctx, mediaInternalServiceResolveAttachmentReservationSpec(), req, &res); err != nil {
+		return nil, err
+	}
+	return &res, nil
+}
+
+type mediaInternalServiceHandler struct{ svc MediaInternalServiceHandler }
+
+func (h mediaInternalServiceHandler) reserveAttachments(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ReserveAttachmentsRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ReserveAttachments(ctx, &req)
+	if err != nil {
+		return err
+	}
+	return stream.Send(res)
+}
+
+func (h mediaInternalServiceHandler) resolveAttachmentReservation(ctx context.Context, _ connect.Spec, stream connect.ServerStream) error {
+	var req v1.ResolveAttachmentReservationRequest
+	if err := stream.Receive(&req); err != nil {
+		return err
+	}
+	res, err := h.svc.ResolveAttachmentReservation(ctx, &req)
 	if err != nil {
 		return err
 	}

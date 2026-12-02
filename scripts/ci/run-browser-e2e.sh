@@ -125,14 +125,16 @@ run_bounded 600s "${compose[@]}" up --build --wait --wait-timeout 180
 run_bounded 10s node "$tools" ready "$origin"
 run_bounded 10s "${compose[@]}" exec -T postgres sh -ec '
   PGPASSWORD="$POSTGRES_PASSWORD" psql --no-psqlrc -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"
-' avatar-commit-fixture "$(cat scripts/ci/avatar-commit-retry.sql)"
+' database-fixtures "$(cat scripts/ci/avatar-commit-retry.sql scripts/ci/message-attachment-restart.sql)"
 report "stage setup ok $((SECONDS - stage_started))s"
 
 stage=scenario
 stage_started=$SECONDS
 : > "$run_dir/browser-summary.txt"
-run_bounded 240s env -u DEBUG -u PWDEBUG MOLOTALK_E2E_BASE_URL="$origin" MOLOTALK_E2E_MEDIA_ORIGIN="$media_origin" \
+run_bounded 360s env -u DEBUG -u PWDEBUG MOLOTALK_E2E_BASE_URL="$origin" MOLOTALK_E2E_MEDIA_ORIGIN="$media_origin" \
+  MOLOTALK_E2E_PROJECT="$project" MOLOTALK_E2E_ENV_FILE="$run_dir/.env" \
   MOLOTALK_E2E_RESULT_DIR="$run_dir/playwright" MOLOTALK_E2E_SUMMARY="$run_dir/browser-summary.txt" npm --workspace web run test:e2e
 run_bounded 10s "${compose[@]}" exec -T postgres sh -ec '
-  PGPASSWORD="$POSTGRES_PASSWORD" psql --no-psqlrc -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" +    -c "SELECT molotalk_e2e.check_avatar_commit_retry()"
+  PGPASSWORD="$POSTGRES_PASSWORD" psql --no-psqlrc -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" \
+    -c "SELECT molotalk_e2e.check_avatar_commit_retry(), molotalk_e2e.check_attachment_recovery()"
 '

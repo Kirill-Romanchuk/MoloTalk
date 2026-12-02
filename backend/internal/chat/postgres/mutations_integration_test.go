@@ -263,11 +263,14 @@ func TestBlankEditAndDeletionWithLinkedAttachment(t *testing.T) {
 		}
 	}
 	checkRejected()
-	exec("UPDATE attachments SET channel_id=$2,linked_at=now() WHERE id=$1", attachment, group)
+	exec(`INSERT INTO chat_attachment_commands
+		(id, channel_id, author_id, client_message_id, request_hash, body, attachment_ids, state, message_id, metadata, next_attempt_at)
+		SELECT id, channel_id, author_id, client_message_id, request_hash, text, attachment_ids, 'ACCEPTED', id,
+			'[{"Filename":"image.png","ContentType":"image/png","SizeBytes":10}]', now()
+		FROM messages WHERE id=$1`, sent.ID)
 	checkRejected()
-	exec("UPDATE attachments SET channel_id=$2,status='VALIDATING' WHERE id=$1", attachment, direct)
-	checkRejected()
-	exec("UPDATE attachments SET status='READY' WHERE id=$1", attachment)
+	exec("UPDATE attachments SET channel_id=$2,linked_at=now() WHERE id=$1", attachment, direct)
+	exec("UPDATE chat_attachment_commands SET state='LINKED' WHERE message_id=$1", sent.ID)
 	edited, err := module.EditMessage(ctx, clear)
 	if err != nil || edited.Body != "" || edited.Version != 2 || edited.EditedAt == nil {
 		t.Fatalf("clear with valid attachment: %+v err=%v", edited, err)
@@ -277,11 +280,12 @@ func TestBlankEditAndDeletionWithLinkedAttachment(t *testing.T) {
 		!slices.Equal(attached, []string{attachment}) {
 		t.Fatalf("editing changed attachment IDs: %v err=%v", attached, err)
 	}
-	// #40 will produce these two stored states, depending on whether linking or deletion finishes first.
+	// The message may be deleted before or after linking finishes.
 	for _, linkedFirst := range []bool{true, false} {
 		if !linkedFirst {
 			exec("UPDATE messages SET deleted_at=NULL, text='caption', attachment_ids='{}' WHERE id=$1", sent.ID)
 			exec("UPDATE attachments SET channel_id=NULL,linked_at=NULL WHERE id=$1", attachment)
+			exec("UPDATE chat_attachment_commands SET state='ACCEPTED' WHERE message_id=$1", sent.ID)
 		}
 		if _, err := module.DeleteMessage(ctx, target); err != nil {
 			t.Fatal(err)
@@ -289,9 +293,11 @@ func TestBlankEditAndDeletionWithLinkedAttachment(t *testing.T) {
 		if !linkedFirst {
 			exec("UPDATE attachments SET channel_id=$2,linked_at=now() WHERE id=$1", attachment, direct)
 			exec("UPDATE messages SET attachment_ids=ARRAY[$2::varchar] WHERE id=$1", sent.ID, attachment)
+			exec("UPDATE chat_attachment_commands SET state='LINKED' WHERE message_id=$1", sent.ID)
 		}
 		page, err := module.GetMessages(ctx, reader, chat.HistoryRequest{ChatID: direct})
-		if err != nil || len(page.Messages) != 1 || page.Messages[0].DeletedAt == nil || page.Messages[0].Body != "" {
+		if err != nil || len(page.Messages) != 1 || page.Messages[0].DeletedAt == nil || page.Messages[0].Body != "" ||
+			len(page.Messages[0].Attachments) != 0 || page.Messages[0].AttachmentsLinked {
 			t.Fatalf("linked before delete=%v: page=%+v err=%v", linkedFirst, page, err)
 		}
 	}

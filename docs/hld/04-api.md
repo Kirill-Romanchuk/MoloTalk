@@ -4,7 +4,7 @@
 
 ## 4.1 Формат обмена и авторизация
 
-Синхронный контракт использует unary Connect RPC поверх HTTPS [4]. Публичные операции вызываются POST по пути `/molotalk.v1.<Service>/<Method>`, внутренние — по пути `/molotalk.internal.v1.<Service>/<Method>`. Тело запроса и успешный ответ — JSON без дополнительного RPC-конверта. Заголовки — `Content-Type: application/json` и `Connect-Protocol-Version: 1`. Успех возвращается HTTP 200. Отдельные документы OpenAPI 3.1 описывают 29 публичных операций в [public.json](../../api/gen/openapi/public.json) и 5 внутренних в [internal.json](../../api/gen/openapi/internal.json).
+Синхронный контракт использует unary Connect RPC поверх HTTPS [4]. Публичные операции вызываются POST по пути `/molotalk.v1.<Service>/<Method>`, внутренние — по пути `/molotalk.internal.v1.<Service>/<Method>`. Тело запроса и успешный ответ — JSON без дополнительного RPC-конверта. Заголовки — `Content-Type: application/json` и `Connect-Protocol-Version: 1`. Успех возвращается HTTP 200. Отдельные документы OpenAPI 3.1 описывают 29 публичных операций в [public.json](../../api/gen/openapi/public.json) и 7 внутренних в [internal.json](../../api/gen/openapi/internal.json).
 
 Защищённый запрос содержит Authorization: Bearer &lt;accessToken&gt;. Access token — JWT с sub (userId), sid (sessionId), exp, действует 15 минут; refresh token — 30 суток. Сервисы проверяют подпись JWT локально; отзыв блокирует refresh сразу, ранее выданный access token — не позднее exp. Register, Login и RefreshToken доступны без access token. Logout распространяет выход связанным вкладкам.
 
@@ -96,6 +96,13 @@
 | CompleteUpload | attachmentId*: Id | attachment*: Attachment | Пользователь. Проверяет владельца, фактический размер и формат; создаёт миниатюру изображения, переносит проверенные байты на финальный ключ и возвращает READY. Отсутствие объекта — failed_precondition; неверный формат/размер — invalid_argument, REJECTED и удаление временного объекта. Повтор READY идемпотентен. |
 | GetAttachment | attachmentId*: Id | attachment*: Attachment | Пользователь. Выдаёт метаданные по тем же правилам видимости, что GetDownloadURL. Незакреплённая загрузка видна только владельцу; PENDING объединяет UPLOADING и VALIDATING. DELETING не выдаётся как доступный объект. |
 | GetDownloadURL | attachmentId*: Id<br>thumbnail: bool | url*: string<br>expiresAt*: Timestamp | Пользователь. Выдаёт presigned GET на час. Аватар доступен по текущей ссылке профиля; вложение — текущему участнику при ссылке из неудалённого сообщения и привязке к чату. Владелец может просматривать собственный READY до привязки. Нет файла/права — not_found; доступный файл не READY, его привязка не завершена либо миниатюры нет — failed_precondition. Для изображений Content-Disposition: inline, для документов — attachment с исходным именем. Байты передаются из S3. |
+
+Внутренние методы `MediaInternalService` доступны только Chat по mTLS.
+
+| Метод | Запрос | Ответ и результат |
+| --- | --- | --- |
+| ReserveAttachments | operationId*: Id<br>chatId*: Id<br>authorId*: Id<br>attachmentIds*: Id[] | attachments*: Attachment[]. Атомарно резервирует от одного до пяти различных READY-файлов одного автора и возвращает метаданные в исходном порядке. |
+| ResolveAttachmentReservation | operationId*: Id<br>resolution*: CONFIRM или RELEASE | Пустой ответ. CONFIRM фиксирует весь резерв, RELEASE закрывает не принятую команду. Повтор того же исхода идемпотентен. |
 
 <a name="section-4-6"></a>
 

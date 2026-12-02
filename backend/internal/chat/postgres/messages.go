@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 
@@ -17,12 +16,16 @@ var _ chat.TextRepository = (*Store)(nil)
 const messageColumns = `
 	m.id::text, m.channel_id::text, m.author_id::text, m.client_message_id::text,
 	CASE WHEN m.deleted_at IS NULL THEN m.text ELSE '' END, m.revision, m.created_at,
-	m.edited_at, m.deleted_at, u.display_name, u.avatar_attachment_id::text`
+	m.edited_at, m.deleted_at, u.display_name, u.avatar_attachment_id::text, ` + attachmentColumns
+
+const attachmentColumns = `CASE WHEN m.deleted_at IS NULL THEN ac.metadata ELSE NULL END,
+	(m.deleted_at IS NULL AND (ac.state IS NULL OR ac.state = 'LINKED'))`
 
 func messageFields(message *chat.Message) []any {
 	return []any{&message.ID, &message.ChatID, &message.Author, &message.ClientID, &message.Body,
 		&message.Version, &message.CreatedAt, &message.EditedAt, &message.DeletedAt,
-		&message.AuthorProfile.DisplayName, &message.AuthorProfile.AvatarAttachmentID}
+		&message.AuthorProfile.DisplayName, &message.AuthorProfile.AvatarAttachmentID,
+		&message.Attachments, &message.AttachmentsLinked}
 }
 
 func (s *Store) SaveText(ctx context.Context, input chat.TextInsert) (chat.Message, bool, error) {
@@ -32,12 +35,9 @@ func (s *Store) SaveText(ctx context.Context, input chat.TextInsert) (chat.Messa
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var closedAt *time.Time
-	if err := tx.QueryRow(ctx, "SELECT closed_at FROM channels WHERE id = $1 FOR UPDATE", input.ChatID).Scan(&closedAt); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return chat.Message{}, false, chat.ErrDialogNotFound
-		}
-		return chat.Message{}, false, storageError(ctx)
+	closedAt, err := lockSendChannel(ctx, tx, input.ChatID)
+	if err != nil {
+		return chat.Message{}, false, err
 	}
 	members, err := lockMembers(ctx, tx, input.ChatID, input.Author)
 	if err != nil {
@@ -53,6 +53,11 @@ func (s *Store) SaveText(ctx context.Context, input chat.TextInsert) (chat.Messa
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return chat.Message{}, false, storageError(ctx)
 	}
+	if _, err := findCommand(ctx, tx, input); err == nil {
+		return chat.Message{}, false, chat.ErrMessageConflict
+	} else if !errors.Is(err, pgx.ErrNoRows) {
+		return chat.Message{}, false, storageError(ctx)
+	}
 	if closedAt != nil {
 		return chat.Message{}, false, chat.ErrChatClosed
 	}
@@ -64,11 +69,8 @@ func (s *Store) SaveText(ctx context.Context, input chat.TextInsert) (chat.Messa
 	if err != nil {
 		return chat.Message{}, false, storageError(ctx)
 	}
-	_, err = tx.Exec(ctx, `
-		INSERT INTO message_receipts(message_id, user_id)
-		SELECT $1, recipient::ulid FROM unnest($2::text[]) recipient`, input.ID, members)
-	if err != nil {
-		return chat.Message{}, false, storageError(ctx)
+	if err := saveRecipients(ctx, tx, input.ID, members); err != nil {
+		return chat.Message{}, false, err
 	}
 	message, _, err = findMessage(ctx, tx, input)
 	if err != nil {
@@ -78,6 +80,15 @@ func (s *Store) SaveText(ctx context.Context, input chat.TextInsert) (chat.Messa
 		return chat.Message{}, false, storageError(ctx)
 	}
 	return message, true, nil
+}
+
+func saveRecipients(ctx context.Context, tx pgx.Tx, message string, members []string) error {
+	_, err := tx.Exec(ctx, `INSERT INTO message_receipts(message_id, user_id)
+		SELECT $1, recipient::ulid FROM unnest($2::text[]) recipient`, message, members)
+	if err != nil {
+		return storageError(ctx)
+	}
+	return nil
 }
 
 func lockMembers(ctx context.Context, tx pgx.Tx, chatID, authorID string) ([]string, error) {
@@ -115,6 +126,7 @@ func findMessage(ctx context.Context, tx pgx.Tx, input chat.TextInsert) (chat.Me
 	var counts []int32
 	err := tx.QueryRow(ctx, "SELECT "+messageColumns+", "+authorReceiptCounts("$2")+`, m.request_hash
 		FROM messages m JOIN users u ON u.id = m.author_id
+		LEFT JOIN chat_attachment_commands ac ON ac.message_id = m.id
 		WHERE m.channel_id = $1 AND m.author_id = $2 AND m.client_message_id = $3`,
 		input.ChatID, input.Author, input.ClientID).Scan(append(messageFields(&message), &counts, &hash)...)
 	message.ReceiptSummary = summaryFromCounts(counts)
@@ -150,13 +162,14 @@ func (s *Store) ReadMessages(ctx context.Context, position chat.HistoryPosition)
 	query := `SELECT m.id::text, COALESCE(m.channel_id::text,''), COALESCE(m.author_id::text,''),
 		COALESCE(m.client_message_id::text,''), CASE WHEN m.deleted_at IS NULL THEN COALESCE(m.text,'') ELSE '' END,
 		COALESCE(m.revision,0), COALESCE(m.created_at,'epoch'::timestamptz),
-		m.edited_at, m.deleted_at, COALESCE(u.display_name,''), u.avatar_attachment_id::text,` + authorReceiptCounts("$2") + `
+		m.edited_at, m.deleted_at, COALESCE(u.display_name,''), u.avatar_attachment_id::text,` + attachmentColumns + "," + authorReceiptCounts("$2") + `
 		FROM channel_members mine
 		LEFT JOIN LATERAL (
 			SELECT * FROM messages WHERE channel_id = $1` + predicates.String() + `
 			ORDER BY id ` + direction + ` LIMIT $3
 		) m ON true
 		LEFT JOIN users u ON u.id = m.author_id
+		LEFT JOIN chat_attachment_commands ac ON ac.message_id = m.id
 		WHERE mine.channel_id = $1 AND mine.user_id = $2
 		ORDER BY m.id ` + direction
 	rows, err := s.pool.Query(ctx, query, args...)

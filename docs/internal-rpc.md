@@ -43,6 +43,8 @@ Compose secret или монтирование `/run/secrets/...`; они не �
 | `AuthInternalService.IntrospectSession` | `gateway` |
 | `ChatInternalService.GetUserChatIds` | `gateway` |
 | `ChatInternalService.CheckChatAccess` | `gateway`, `media` |
+| `MediaInternalService.ReserveAttachments` | `chat` |
+| `MediaInternalService.ResolveAttachmentReservation` | `chat` |
 | `PresenceInternalService.Heartbeat` | `gateway` |
 | `PresenceInternalService.Disconnect` | `gateway` |
 

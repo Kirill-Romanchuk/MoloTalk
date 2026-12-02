@@ -24,6 +24,219 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type AttachmentReservationResolution int32
+
+const (
+	AttachmentReservationResolution_ATTACHMENT_RESERVATION_RESOLUTION_UNSPECIFIED AttachmentReservationResolution = 0
+	AttachmentReservationResolution_ATTACHMENT_RESERVATION_RESOLUTION_CONFIRM     AttachmentReservationResolution = 1
+	AttachmentReservationResolution_ATTACHMENT_RESERVATION_RESOLUTION_RELEASE     AttachmentReservationResolution = 2
+)
+
+// Enum value maps for AttachmentReservationResolution.
+var (
+	AttachmentReservationResolution_name = map[int32]string{
+		0: "ATTACHMENT_RESERVATION_RESOLUTION_UNSPECIFIED",
+		1: "ATTACHMENT_RESERVATION_RESOLUTION_CONFIRM",
+		2: "ATTACHMENT_RESERVATION_RESOLUTION_RELEASE",
+	}
+	AttachmentReservationResolution_value = map[string]int32{
+		"ATTACHMENT_RESERVATION_RESOLUTION_UNSPECIFIED": 0,
+		"ATTACHMENT_RESERVATION_RESOLUTION_CONFIRM":     1,
+		"ATTACHMENT_RESERVATION_RESOLUTION_RELEASE":     2,
+	}
+)
+
+func (x AttachmentReservationResolution) Enum() *AttachmentReservationResolution {
+	p := new(AttachmentReservationResolution)
+	*p = x
+	return p
+}
+
+func (x AttachmentReservationResolution) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (AttachmentReservationResolution) Descriptor() protoreflect.EnumDescriptor {
+	return file_molotalk_internal_v1_internal_proto_enumTypes[0].Descriptor()
+}
+
+func (AttachmentReservationResolution) Type() protoreflect.EnumType {
+	return &file_molotalk_internal_v1_internal_proto_enumTypes[0]
+}
+
+func (x AttachmentReservationResolution) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use AttachmentReservationResolution.Descriptor instead.
+func (AttachmentReservationResolution) EnumDescriptor() ([]byte, []int) {
+	return file_molotalk_internal_v1_internal_proto_rawDescGZIP(), []int{0}
+}
+
+type ReserveAttachmentsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	OperationId   string                 `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	ChatId        string                 `protobuf:"bytes,2,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
+	AuthorId      string                 `protobuf:"bytes,3,opt,name=author_id,json=authorId,proto3" json:"author_id,omitempty"`
+	AttachmentIds []string               `protobuf:"bytes,4,rep,name=attachment_ids,json=attachmentIds,proto3" json:"attachment_ids,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReserveAttachmentsRequest) Reset() {
+	*x = ReserveAttachmentsRequest{}
+	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReserveAttachmentsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReserveAttachmentsRequest) ProtoMessage() {}
+
+func (x *ReserveAttachmentsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReserveAttachmentsRequest.ProtoReflect.Descriptor instead.
+func (*ReserveAttachmentsRequest) Descriptor() ([]byte, []int) {
+	return file_molotalk_internal_v1_internal_proto_rawDescGZIP(), []int{0}
+}
+
+func (x *ReserveAttachmentsRequest) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
+func (x *ReserveAttachmentsRequest) GetChatId() string {
+	if x != nil {
+		return x.ChatId
+	}
+	return ""
+}
+
+func (x *ReserveAttachmentsRequest) GetAuthorId() string {
+	if x != nil {
+		return x.AuthorId
+	}
+	return ""
+}
+
+func (x *ReserveAttachmentsRequest) GetAttachmentIds() []string {
+	if x != nil {
+		return x.AttachmentIds
+	}
+	return nil
+}
+
+type ReserveAttachmentsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Attachments   []*v1.Attachment       `protobuf:"bytes,1,rep,name=attachments,proto3" json:"attachments,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ReserveAttachmentsResponse) Reset() {
+	*x = ReserveAttachmentsResponse{}
+	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ReserveAttachmentsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ReserveAttachmentsResponse) ProtoMessage() {}
+
+func (x *ReserveAttachmentsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ReserveAttachmentsResponse.ProtoReflect.Descriptor instead.
+func (*ReserveAttachmentsResponse) Descriptor() ([]byte, []int) {
+	return file_molotalk_internal_v1_internal_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ReserveAttachmentsResponse) GetAttachments() []*v1.Attachment {
+	if x != nil {
+		return x.Attachments
+	}
+	return nil
+}
+
+type ResolveAttachmentReservationRequest struct {
+	state         protoimpl.MessageState          `protogen:"open.v1"`
+	OperationId   string                          `protobuf:"bytes,1,opt,name=operation_id,json=operationId,proto3" json:"operation_id,omitempty"`
+	Resolution    AttachmentReservationResolution `protobuf:"varint,2,opt,name=resolution,proto3,enum=molotalk.internal.v1.AttachmentReservationResolution" json:"resolution,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ResolveAttachmentReservationRequest) Reset() {
+	*x = ResolveAttachmentReservationRequest{}
+	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ResolveAttachmentReservationRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ResolveAttachmentReservationRequest) ProtoMessage() {}
+
+func (x *ResolveAttachmentReservationRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ResolveAttachmentReservationRequest.ProtoReflect.Descriptor instead.
+func (*ResolveAttachmentReservationRequest) Descriptor() ([]byte, []int) {
+	return file_molotalk_internal_v1_internal_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ResolveAttachmentReservationRequest) GetOperationId() string {
+	if x != nil {
+		return x.OperationId
+	}
+	return ""
+}
+
+func (x *ResolveAttachmentReservationRequest) GetResolution() AttachmentReservationResolution {
+	if x != nil {
+		return x.Resolution
+	}
+	return AttachmentReservationResolution_ATTACHMENT_RESERVATION_RESOLUTION_UNSPECIFIED
+}
+
 type IntrospectSessionRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	SessionId     string                 `protobuf:"bytes,1,opt,name=session_id,json=sessionId,proto3" json:"session_id,omitempty"`
@@ -34,7 +247,7 @@ type IntrospectSessionRequest struct {
 
 func (x *IntrospectSessionRequest) Reset() {
 	*x = IntrospectSessionRequest{}
-	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[0]
+	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[3]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -46,7 +259,7 @@ func (x *IntrospectSessionRequest) String() string {
 func (*IntrospectSessionRequest) ProtoMessage() {}
 
 func (x *IntrospectSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[0]
+	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[3]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -59,7 +272,7 @@ func (x *IntrospectSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntrospectSessionRequest.ProtoReflect.Descriptor instead.
 func (*IntrospectSessionRequest) Descriptor() ([]byte, []int) {
-	return file_molotalk_internal_v1_internal_proto_rawDescGZIP(), []int{0}
+	return file_molotalk_internal_v1_internal_proto_rawDescGZIP(), []int{3}
 }
 
 func (x *IntrospectSessionRequest) GetSessionId() string {
@@ -85,7 +298,7 @@ type IntrospectSessionResponse struct {
 
 func (x *IntrospectSessionResponse) Reset() {
 	*x = IntrospectSessionResponse{}
-	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[1]
+	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[4]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -97,7 +310,7 @@ func (x *IntrospectSessionResponse) String() string {
 func (*IntrospectSessionResponse) ProtoMessage() {}
 
 func (x *IntrospectSessionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[1]
+	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[4]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -110,7 +323,7 @@ func (x *IntrospectSessionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use IntrospectSessionResponse.ProtoReflect.Descriptor instead.
 func (*IntrospectSessionResponse) Descriptor() ([]byte, []int) {
-	return file_molotalk_internal_v1_internal_proto_rawDescGZIP(), []int{1}
+	return file_molotalk_internal_v1_internal_proto_rawDescGZIP(), []int{4}
 }
 
 func (x *IntrospectSessionResponse) GetActive() bool {
@@ -131,7 +344,7 @@ type CheckChatAccessRequest struct {
 
 func (x *CheckChatAccessRequest) Reset() {
 	*x = CheckChatAccessRequest{}
-	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[2]
+	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -143,7 +356,7 @@ func (x *CheckChatAccessRequest) String() string {
 func (*CheckChatAccessRequest) ProtoMessage() {}
 
 func (x *CheckChatAccessRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[2]
+	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -156,7 +369,7 @@ func (x *CheckChatAccessRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckChatAccessRequest.ProtoReflect.Descriptor instead.
 func (*CheckChatAccessRequest) Descriptor() ([]byte, []int) {
-	return file_molotalk_internal_v1_internal_proto_rawDescGZIP(), []int{2}
+	return file_molotalk_internal_v1_internal_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *CheckChatAccessRequest) GetUserId() string {
@@ -189,7 +402,7 @@ type CheckChatAccessResponse struct {
 
 func (x *CheckChatAccessResponse) Reset() {
 	*x = CheckChatAccessResponse{}
-	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[3]
+	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -201,7 +414,7 @@ func (x *CheckChatAccessResponse) String() string {
 func (*CheckChatAccessResponse) ProtoMessage() {}
 
 func (x *CheckChatAccessResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[3]
+	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -214,7 +427,7 @@ func (x *CheckChatAccessResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CheckChatAccessResponse.ProtoReflect.Descriptor instead.
 func (*CheckChatAccessResponse) Descriptor() ([]byte, []int) {
-	return file_molotalk_internal_v1_internal_proto_rawDescGZIP(), []int{3}
+	return file_molotalk_internal_v1_internal_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *CheckChatAccessResponse) GetAllowed() bool {
@@ -233,7 +446,7 @@ type GetUserChatIdsRequest struct {
 
 func (x *GetUserChatIdsRequest) Reset() {
 	*x = GetUserChatIdsRequest{}
-	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[4]
+	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -245,7 +458,7 @@ func (x *GetUserChatIdsRequest) String() string {
 func (*GetUserChatIdsRequest) ProtoMessage() {}
 
 func (x *GetUserChatIdsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[4]
+	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -258,7 +471,7 @@ func (x *GetUserChatIdsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserChatIdsRequest.ProtoReflect.Descriptor instead.
 func (*GetUserChatIdsRequest) Descriptor() ([]byte, []int) {
-	return file_molotalk_internal_v1_internal_proto_rawDescGZIP(), []int{4}
+	return file_molotalk_internal_v1_internal_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *GetUserChatIdsRequest) GetUserId() string {
@@ -278,7 +491,7 @@ type GetUserChatIdsResponse struct {
 
 func (x *GetUserChatIdsResponse) Reset() {
 	*x = GetUserChatIdsResponse{}
-	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[5]
+	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -290,7 +503,7 @@ func (x *GetUserChatIdsResponse) String() string {
 func (*GetUserChatIdsResponse) ProtoMessage() {}
 
 func (x *GetUserChatIdsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[5]
+	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -303,7 +516,7 @@ func (x *GetUserChatIdsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserChatIdsResponse.ProtoReflect.Descriptor instead.
 func (*GetUserChatIdsResponse) Descriptor() ([]byte, []int) {
-	return file_molotalk_internal_v1_internal_proto_rawDescGZIP(), []int{5}
+	return file_molotalk_internal_v1_internal_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *GetUserChatIdsResponse) GetChatIds() []string {
@@ -331,7 +544,7 @@ type HeartbeatRequest struct {
 
 func (x *HeartbeatRequest) Reset() {
 	*x = HeartbeatRequest{}
-	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[6]
+	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -343,7 +556,7 @@ func (x *HeartbeatRequest) String() string {
 func (*HeartbeatRequest) ProtoMessage() {}
 
 func (x *HeartbeatRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[6]
+	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -356,7 +569,7 @@ func (x *HeartbeatRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use HeartbeatRequest.ProtoReflect.Descriptor instead.
 func (*HeartbeatRequest) Descriptor() ([]byte, []int) {
-	return file_molotalk_internal_v1_internal_proto_rawDescGZIP(), []int{6}
+	return file_molotalk_internal_v1_internal_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *HeartbeatRequest) GetUserId() string {
@@ -391,7 +604,7 @@ type DisconnectRequest struct {
 
 func (x *DisconnectRequest) Reset() {
 	*x = DisconnectRequest{}
-	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[7]
+	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -403,7 +616,7 @@ func (x *DisconnectRequest) String() string {
 func (*DisconnectRequest) ProtoMessage() {}
 
 func (x *DisconnectRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[7]
+	mi := &file_molotalk_internal_v1_internal_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -416,7 +629,7 @@ func (x *DisconnectRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DisconnectRequest.ProtoReflect.Descriptor instead.
 func (*DisconnectRequest) Descriptor() ([]byte, []int) {
-	return file_molotalk_internal_v1_internal_proto_rawDescGZIP(), []int{7}
+	return file_molotalk_internal_v1_internal_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *DisconnectRequest) GetUserId() string {
@@ -444,7 +657,21 @@ var File_molotalk_internal_v1_internal_proto protoreflect.FileDescriptor
 
 const file_molotalk_internal_v1_internal_proto_rawDesc = "" +
 	"\n" +
-	"#molotalk/internal/v1/internal.proto\x12\x14molotalk.internal.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a\x17molotalk/v1/rules.proto\x1a\x17molotalk/v1/types.proto\"h\n" +
+	"#molotalk/internal/v1/internal.proto\x12\x14molotalk.internal.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1bgoogle/protobuf/empty.proto\x1a\x17molotalk/v1/rules.proto\x1a\x17molotalk/v1/types.proto\"\xd2\x01\n" +
+	"\x19ReserveAttachmentsRequest\x12,\n" +
+	"\foperation_id\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x88\xf4\x03\x01R\voperationId\x12\"\n" +
+	"\achat_id\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x88\xf4\x03\x01R\x06chatId\x12&\n" +
+	"\tauthor_id\x18\x03 \x01(\tB\t\xbaH\x06r\x04\x88\xf4\x03\x01R\bauthorId\x12;\n" +
+	"\x0eattachment_ids\x18\x04 \x03(\tB\x14\xbaH\x11\x92\x01\x0e\b\x01\x10\x05\x18\x01\"\x06r\x04\x88\xf4\x03\x01R\rattachmentIds\"c\n" +
+	"\x1aReserveAttachmentsResponse\x12E\n" +
+	"\vattachments\x18\x01 \x03(\v2\x17.molotalk.v1.AttachmentB\n" +
+	"\xbaH\a\x92\x01\x04\b\x01\x10\x05R\vattachments\"\xb6\x01\n" +
+	"#ResolveAttachmentReservationRequest\x12,\n" +
+	"\foperation_id\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x88\xf4\x03\x01R\voperationId\x12a\n" +
+	"\n" +
+	"resolution\x18\x02 \x01(\x0e25.molotalk.internal.v1.AttachmentReservationResolutionB\n" +
+	"\xbaH\a\x82\x01\x04\x10\x01 \x00R\n" +
+	"resolution\"h\n" +
 	"\x18IntrospectSessionRequest\x12(\n" +
 	"\n" +
 	"session_id\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x88\xf4\x03\x01R\tsessionId\x12\"\n" +
@@ -473,7 +700,11 @@ const file_molotalk_internal_v1_internal_proto_rawDesc = "" +
 	"\auser_id\x18\x01 \x01(\tB\t\xbaH\x06r\x04\x88\xf4\x03\x01R\x06userId\x12(\n" +
 	"\n" +
 	"session_id\x18\x02 \x01(\tB\t\xbaH\x06r\x04\x88\xf4\x03\x01R\tsessionId\x12.\n" +
-	"\rconnection_id\x18\x03 \x01(\tB\t\xbaH\x06r\x04\x88\xf4\x03\x01R\fconnectionId2\x8b\x01\n" +
+	"\rconnection_id\x18\x03 \x01(\tB\t\xbaH\x06r\x04\x88\xf4\x03\x01R\fconnectionId*\xb2\x01\n" +
+	"\x1fAttachmentReservationResolution\x121\n" +
+	"-ATTACHMENT_RESERVATION_RESOLUTION_UNSPECIFIED\x10\x00\x12-\n" +
+	")ATTACHMENT_RESERVATION_RESOLUTION_CONFIRM\x10\x01\x12-\n" +
+	")ATTACHMENT_RESERVATION_RESOLUTION_RELEASE\x10\x022\x8b\x01\n" +
 	"\x13AuthInternalService\x12t\n" +
 	"\x11IntrospectSession\x12..molotalk.internal.v1.IntrospectSessionRequest\x1a/.molotalk.internal.v1.IntrospectSessionResponse2\xf2\x01\n" +
 	"\x13ChatInternalService\x12n\n" +
@@ -482,7 +713,10 @@ const file_molotalk_internal_v1_internal_proto_rawDesc = "" +
 	"\x17PresenceInternalService\x12K\n" +
 	"\tHeartbeat\x12&.molotalk.internal.v1.HeartbeatRequest\x1a\x16.google.protobuf.Empty\x12M\n" +
 	"\n" +
-	"Disconnect\x12'.molotalk.internal.v1.DisconnectRequest\x1a\x16.google.protobuf.EmptyBRZPgithub.com/MoloTeam/MoloTalk/backend/gen/molotalk/internal/v1;molotalkinternalv1b\x06proto3"
+	"Disconnect\x12'.molotalk.internal.v1.DisconnectRequest\x1a\x16.google.protobuf.Empty2\x82\x02\n" +
+	"\x14MediaInternalService\x12w\n" +
+	"\x12ReserveAttachments\x12/.molotalk.internal.v1.ReserveAttachmentsRequest\x1a0.molotalk.internal.v1.ReserveAttachmentsResponse\x12q\n" +
+	"\x1cResolveAttachmentReservation\x129.molotalk.internal.v1.ResolveAttachmentReservationRequest\x1a\x16.google.protobuf.EmptyBRZPgithub.com/MoloTeam/MoloTalk/backend/gen/molotalk/internal/v1;molotalkinternalv1b\x06proto3"
 
 var (
 	file_molotalk_internal_v1_internal_proto_rawDescOnce sync.Once
@@ -496,36 +730,48 @@ func file_molotalk_internal_v1_internal_proto_rawDescGZIP() []byte {
 	return file_molotalk_internal_v1_internal_proto_rawDescData
 }
 
-var file_molotalk_internal_v1_internal_proto_msgTypes = make([]protoimpl.MessageInfo, 8)
+var file_molotalk_internal_v1_internal_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
+var file_molotalk_internal_v1_internal_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_molotalk_internal_v1_internal_proto_goTypes = []any{
-	(*IntrospectSessionRequest)(nil),  // 0: molotalk.internal.v1.IntrospectSessionRequest
-	(*IntrospectSessionResponse)(nil), // 1: molotalk.internal.v1.IntrospectSessionResponse
-	(*CheckChatAccessRequest)(nil),    // 2: molotalk.internal.v1.CheckChatAccessRequest
-	(*CheckChatAccessResponse)(nil),   // 3: molotalk.internal.v1.CheckChatAccessResponse
-	(*GetUserChatIdsRequest)(nil),     // 4: molotalk.internal.v1.GetUserChatIdsRequest
-	(*GetUserChatIdsResponse)(nil),    // 5: molotalk.internal.v1.GetUserChatIdsResponse
-	(*HeartbeatRequest)(nil),          // 6: molotalk.internal.v1.HeartbeatRequest
-	(*DisconnectRequest)(nil),         // 7: molotalk.internal.v1.DisconnectRequest
-	(*v1.ReadState)(nil),              // 8: molotalk.v1.ReadState
-	(*emptypb.Empty)(nil),             // 9: google.protobuf.Empty
+	(AttachmentReservationResolution)(0),        // 0: molotalk.internal.v1.AttachmentReservationResolution
+	(*ReserveAttachmentsRequest)(nil),           // 1: molotalk.internal.v1.ReserveAttachmentsRequest
+	(*ReserveAttachmentsResponse)(nil),          // 2: molotalk.internal.v1.ReserveAttachmentsResponse
+	(*ResolveAttachmentReservationRequest)(nil), // 3: molotalk.internal.v1.ResolveAttachmentReservationRequest
+	(*IntrospectSessionRequest)(nil),            // 4: molotalk.internal.v1.IntrospectSessionRequest
+	(*IntrospectSessionResponse)(nil),           // 5: molotalk.internal.v1.IntrospectSessionResponse
+	(*CheckChatAccessRequest)(nil),              // 6: molotalk.internal.v1.CheckChatAccessRequest
+	(*CheckChatAccessResponse)(nil),             // 7: molotalk.internal.v1.CheckChatAccessResponse
+	(*GetUserChatIdsRequest)(nil),               // 8: molotalk.internal.v1.GetUserChatIdsRequest
+	(*GetUserChatIdsResponse)(nil),              // 9: molotalk.internal.v1.GetUserChatIdsResponse
+	(*HeartbeatRequest)(nil),                    // 10: molotalk.internal.v1.HeartbeatRequest
+	(*DisconnectRequest)(nil),                   // 11: molotalk.internal.v1.DisconnectRequest
+	(*v1.Attachment)(nil),                       // 12: molotalk.v1.Attachment
+	(*v1.ReadState)(nil),                        // 13: molotalk.v1.ReadState
+	(*emptypb.Empty)(nil),                       // 14: google.protobuf.Empty
 }
 var file_molotalk_internal_v1_internal_proto_depIdxs = []int32{
-	8, // 0: molotalk.internal.v1.GetUserChatIdsResponse.read_states:type_name -> molotalk.v1.ReadState
-	0, // 1: molotalk.internal.v1.AuthInternalService.IntrospectSession:input_type -> molotalk.internal.v1.IntrospectSessionRequest
-	2, // 2: molotalk.internal.v1.ChatInternalService.CheckChatAccess:input_type -> molotalk.internal.v1.CheckChatAccessRequest
-	4, // 3: molotalk.internal.v1.ChatInternalService.GetUserChatIds:input_type -> molotalk.internal.v1.GetUserChatIdsRequest
-	6, // 4: molotalk.internal.v1.PresenceInternalService.Heartbeat:input_type -> molotalk.internal.v1.HeartbeatRequest
-	7, // 5: molotalk.internal.v1.PresenceInternalService.Disconnect:input_type -> molotalk.internal.v1.DisconnectRequest
-	1, // 6: molotalk.internal.v1.AuthInternalService.IntrospectSession:output_type -> molotalk.internal.v1.IntrospectSessionResponse
-	3, // 7: molotalk.internal.v1.ChatInternalService.CheckChatAccess:output_type -> molotalk.internal.v1.CheckChatAccessResponse
-	5, // 8: molotalk.internal.v1.ChatInternalService.GetUserChatIds:output_type -> molotalk.internal.v1.GetUserChatIdsResponse
-	9, // 9: molotalk.internal.v1.PresenceInternalService.Heartbeat:output_type -> google.protobuf.Empty
-	9, // 10: molotalk.internal.v1.PresenceInternalService.Disconnect:output_type -> google.protobuf.Empty
-	6, // [6:11] is the sub-list for method output_type
-	1, // [1:6] is the sub-list for method input_type
-	1, // [1:1] is the sub-list for extension type_name
-	1, // [1:1] is the sub-list for extension extendee
-	0, // [0:1] is the sub-list for field type_name
+	12, // 0: molotalk.internal.v1.ReserveAttachmentsResponse.attachments:type_name -> molotalk.v1.Attachment
+	0,  // 1: molotalk.internal.v1.ResolveAttachmentReservationRequest.resolution:type_name -> molotalk.internal.v1.AttachmentReservationResolution
+	13, // 2: molotalk.internal.v1.GetUserChatIdsResponse.read_states:type_name -> molotalk.v1.ReadState
+	4,  // 3: molotalk.internal.v1.AuthInternalService.IntrospectSession:input_type -> molotalk.internal.v1.IntrospectSessionRequest
+	6,  // 4: molotalk.internal.v1.ChatInternalService.CheckChatAccess:input_type -> molotalk.internal.v1.CheckChatAccessRequest
+	8,  // 5: molotalk.internal.v1.ChatInternalService.GetUserChatIds:input_type -> molotalk.internal.v1.GetUserChatIdsRequest
+	10, // 6: molotalk.internal.v1.PresenceInternalService.Heartbeat:input_type -> molotalk.internal.v1.HeartbeatRequest
+	11, // 7: molotalk.internal.v1.PresenceInternalService.Disconnect:input_type -> molotalk.internal.v1.DisconnectRequest
+	1,  // 8: molotalk.internal.v1.MediaInternalService.ReserveAttachments:input_type -> molotalk.internal.v1.ReserveAttachmentsRequest
+	3,  // 9: molotalk.internal.v1.MediaInternalService.ResolveAttachmentReservation:input_type -> molotalk.internal.v1.ResolveAttachmentReservationRequest
+	5,  // 10: molotalk.internal.v1.AuthInternalService.IntrospectSession:output_type -> molotalk.internal.v1.IntrospectSessionResponse
+	7,  // 11: molotalk.internal.v1.ChatInternalService.CheckChatAccess:output_type -> molotalk.internal.v1.CheckChatAccessResponse
+	9,  // 12: molotalk.internal.v1.ChatInternalService.GetUserChatIds:output_type -> molotalk.internal.v1.GetUserChatIdsResponse
+	14, // 13: molotalk.internal.v1.PresenceInternalService.Heartbeat:output_type -> google.protobuf.Empty
+	14, // 14: molotalk.internal.v1.PresenceInternalService.Disconnect:output_type -> google.protobuf.Empty
+	2,  // 15: molotalk.internal.v1.MediaInternalService.ReserveAttachments:output_type -> molotalk.internal.v1.ReserveAttachmentsResponse
+	14, // 16: molotalk.internal.v1.MediaInternalService.ResolveAttachmentReservation:output_type -> google.protobuf.Empty
+	10, // [10:17] is the sub-list for method output_type
+	3,  // [3:10] is the sub-list for method input_type
+	3,  // [3:3] is the sub-list for extension type_name
+	3,  // [3:3] is the sub-list for extension extendee
+	0,  // [0:3] is the sub-list for field type_name
 }
 
 func init() { file_molotalk_internal_v1_internal_proto_init() }
@@ -533,19 +779,20 @@ func file_molotalk_internal_v1_internal_proto_init() {
 	if File_molotalk_internal_v1_internal_proto != nil {
 		return
 	}
-	file_molotalk_internal_v1_internal_proto_msgTypes[2].OneofWrappers = []any{}
+	file_molotalk_internal_v1_internal_proto_msgTypes[5].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_molotalk_internal_v1_internal_proto_rawDesc), len(file_molotalk_internal_v1_internal_proto_rawDesc)),
-			NumEnums:      0,
-			NumMessages:   8,
+			NumEnums:      1,
+			NumMessages:   11,
 			NumExtensions: 0,
-			NumServices:   3,
+			NumServices:   4,
 		},
 		GoTypes:           file_molotalk_internal_v1_internal_proto_goTypes,
 		DependencyIndexes: file_molotalk_internal_v1_internal_proto_depIdxs,
+		EnumInfos:         file_molotalk_internal_v1_internal_proto_enumTypes,
 		MessageInfos:      file_molotalk_internal_v1_internal_proto_msgTypes,
 	}.Build()
 	File_molotalk_internal_v1_internal_proto = out.File

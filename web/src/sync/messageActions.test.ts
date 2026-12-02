@@ -5,6 +5,7 @@ import { Code, ConnectError } from "@connectrpc/connect";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 import { createStore, type ChatMessage } from "../state/store";
+import type { MessageFileApi } from "./avatarApi";
 import { createMessageActions, validText } from "./messageActions";
 import type { MessageApi, MessagePage } from "./ports";
 import { deferred } from "./test/authFixtures";
@@ -28,7 +29,7 @@ function deleted(id: string, revision: number) {
 }
 
 const stop: (() => void)[] = [];
-function setup(overrides: Partial<MessageApi> = {}) {
+function setup(overrides: Partial<MessageApi> = {}, files?: MessageFileApi) {
   const store = createStore();
   const api: MessageApi = {
     send: async () => item("sent"),
@@ -37,12 +38,89 @@ function setup(overrides: Partial<MessageApi> = {}) {
     read: async () => ({ messages: [] }),
     ...overrides,
   };
-  const actions = createMessageActions(store, api, () => "stable-key");
+  const actions = createMessageActions(store, api, () => "stable-key", undefined, files && {
+    api: files, now: () => 10, session: async () => ({ accessToken: "test", userId: "person" }),
+  });
   stop.push(actions.close);
   return { actions, store };
 }
 
 afterEach(() => { for (const close of stop.splice(0)) close(); });
+
+describe("message files", () => {
+  const attachment = { id: "file", filename: "image.png", contentType: "image/png", sizeBytes: 16, hasThumbnail: true };
+
+  it("retries the incomplete step and then sends a file-only command with a stable payload", async () => {
+    const prepare = vi.fn<MessageFileApi["prepare"]>().mockResolvedValue({
+      id: attachment.id, url: "https://file.example.test", expiresAt: 50, contentType: "image/png",
+    });
+    const put = vi.fn<MessageFileApi["put"]>().mockResolvedValue(undefined);
+    const complete = vi.fn<MessageFileApi["complete"]>().mockRejectedValueOnce(new Error("network"))
+      .mockResolvedValue(undefined);
+    const send = vi.fn<MessageApi["send"]>().mockRejectedValueOnce(new Error("lost response"))
+      .mockResolvedValue({ ...item("saved"), text: "", attachments: [attachment], attachmentsLinked: true });
+    const { actions, store } = setup({ send }, {
+      prepare, put, complete, thumbnail: async () => new Blob(), download: async () => new Blob(),
+    });
+    actions.open("chat");
+    actions.addFiles("chat", [new File(["invalid format"], "file.exe"), new File(["sample"], "image.png")]);
+    await vi.waitFor(() => expect(store.getState().drafts.chat.files?.[0].status).toBe("failed"));
+    expect(store.getState().drafts.chat.fileError).toBe("format");
+    await actions.send("chat");
+    expect(send).not.toHaveBeenCalled();
+    const key = store.getState().drafts.chat.files?.[0].key;
+    await actions.retryFile("chat", key!);
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(put).toHaveBeenCalledTimes(1);
+    expect(complete).toHaveBeenCalledTimes(2);
+    await actions.send("chat");
+    expect(store.getState().drafts.chat.pending?.status).toBe("failed");
+    await actions.send("chat");
+    expect(send.mock.calls.map((call) => call.slice(0, 4))).toEqual([
+      ["chat", "stable-key", "", [attachment.id]],
+      ["chat", "stable-key", "", [attachment.id]],
+    ]);
+    expect(store.getState().history.items).toMatchObject([{ id: "saved", attachments: [attachment] }]);
+  });
+
+  it("merges later binding without replacing the edited text or resurrecting a deletion", async () => {
+    const earlier = { ...item("message", 2), text: "edited", attachments: [attachment], attachmentsLinked: false };
+    const confirmed = { ...earlier, revision: 1, text: "old", attachmentsLinked: true };
+    const read = vi.fn<MessageApi["read"]>().mockResolvedValueOnce({ messages: [earlier] })
+      .mockResolvedValue({ messages: [confirmed] });
+    const { actions, store } = setup({ read });
+    actions.open("chat");
+    await vi.waitFor(() => expect(store.getState().history.status).toBe("ready"));
+    await actions.refresh();
+    expect(store.getState().history.items).toMatchObject([
+      { revision: 2, text: "edited", attachmentsLinked: true },
+    ]);
+    actions.event(deleted("message", 3));
+    await actions.refresh();
+    expect(store.getState().history.items[0]).toMatchObject({ revision: 3, deleted: true, attachmentsLinked: false });
+    expect(store.getState().history.items[0].attachments).toBeUndefined();
+  });
+
+  it("discards asynchronous upload completion from an old session", async () => {
+    const pending = deferred<Awaited<ReturnType<MessageFileApi["prepare"]>>>();
+    const prepare = vi.fn<MessageFileApi["prepare"]>().mockImplementation(() => pending.promise);
+    const put = vi.fn<MessageFileApi["put"]>();
+    const { actions, store } = setup({}, {
+      prepare, put, complete: async () => undefined, thumbnail: async () => new Blob(), download: async () => new Blob(),
+    });
+    actions.open("chat");
+    actions.addFiles("chat", [new File(["sample"], "image.png")]);
+    await vi.waitFor(() => expect(prepare).toHaveBeenCalledOnce());
+    actions.reset();
+    actions.open("chat");
+    actions.draft("chat", "new session");
+    pending.resolve({ id: "old", url: "https://file.example.test", expiresAt: 50, contentType: "image/png" });
+    await pending.promise;
+    expect(put).not.toHaveBeenCalled();
+    expect(store.getState().drafts.chat.text).toBe("new session");
+    expect(store.getState().drafts.chat.files).toBeUndefined();
+  });
+});
 
 describe("text history", () => {
   it("refreshes the author independently of message revisions, tombstones, receipts and drafts", async () => {

@@ -4,7 +4,7 @@ import { createStore, type AppState, type Store } from "../state/store";
 import { createActions, type AppActions } from "../sync/actions";
 import { createAuthSession } from "../sync/authSession";
 import { createAvatarActions, type AvatarActions } from "../sync/avatarActions";
-import { createAvatarApi, type AvatarApi } from "../sync/avatarApi";
+import { createAvatarApi, createMessageFileApi, type AvatarApi, type MessageFileApi } from "../sync/avatarApi";
 import { createBrowserSession, type SessionEnvironment } from "../sync/browserSession";
 import { createConnectApi } from "../sync/connectApi";
 import { createDialogActions, type DialogActions } from "../sync/dialogActions";
@@ -33,6 +33,7 @@ export interface CreateAppOptions {
   messageApi?: MessageApi;
   receiptApi?: ReceiptApi;
   avatarApi?: AvatarApi;
+  messageFileApi?: MessageFileApi;
   socket?: SocketPort;
   initial?: Partial<AppState>;
   session?: SessionEnvironment;
@@ -54,7 +55,9 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
     transport, (): Promise<DialogSession | null> => session.dialogSession(),
   );
   const receipts = createReceiptActions(store, options.receiptApi ?? chatApi);
-  const messageActions = createMessageActions(store, options.messageApi ?? chatApi, undefined, receipts.observe);
+  const messageActions = createMessageActions(store, options.messageApi ?? chatApi, undefined, receipts.observe, {
+    api: options.messageFileApi ?? createMessageFileApi(transport), session: () => session.dialogSession(), now: environment.now,
+  });
   const dialogActions = createDialogActions(store, options.dialogApi ?? connectDialogs,
     options.groupApi ?? connectDialogs, messageActions.discard);
   let started = false;

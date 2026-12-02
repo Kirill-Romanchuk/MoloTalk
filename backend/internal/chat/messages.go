@@ -19,7 +19,7 @@ const MaxTextLength = 4096
 var (
 	ErrInvalidMessageInput = errors.New("invalid message request")
 	ErrMessageConflict     = errors.New("message key already used for a different command")
-	ErrAttachmentsPending  = errors.New("attachments are not supported yet")
+	ErrAttachmentsPending  = errors.New("the attachments are not available for this message")
 	ErrChatClosed          = errors.New("chat is closed")
 )
 
@@ -81,10 +81,8 @@ func (m *Module) SendMessage(ctx context.Context, input SendTextCommand) (Messag
 	if !validDialogID(input.ActorID) || !validDialogID(input.ChatID) || !validDialogID(input.ClientID) {
 		return Message{}, ErrInvalidMessageInput
 	}
-	if len(input.AttachmentIDs) != 0 {
-		return Message{}, ErrAttachmentsPending
-	}
-	if !validMessageText(input.Text) || strings.TrimSpace(input.Text) == "" {
+	if !validMessageText(input.Text) || !validAttachmentIDs(input.AttachmentIDs) ||
+		(strings.TrimSpace(input.Text) == "" && len(input.AttachmentIDs) == 0) {
 		return Message{}, ErrInvalidMessageInput
 	}
 	if m.deps.Texts == nil || m.deps.IDs == nil || m.deps.Clock == nil {
@@ -99,16 +97,20 @@ func (m *Module) SendMessage(ctx context.Context, input SendTextCommand) (Messag
 		Version     int
 		Text        string
 		Attachments []string
-	}{Version: 1, Text: input.Text, Attachments: []string{}})
+	}{Version: 1, Text: input.Text, Attachments: append([]string{}, input.AttachmentIDs...)})
 	if err != nil {
 		return Message{}, ErrDialogUnavailable
 	}
 	hash := sha256.Sum256(body)
-	result, created, err := m.deps.Texts.SaveText(ctx, TextInsert{
+	message := TextInsert{
 		Message: Message{ID: id.String(), ChatID: input.ChatID, Author: input.ActorID,
 			ClientID: input.ClientID, Body: input.Text, Version: 1, CreatedAt: m.deps.Clock.Now()},
 		RequestHash: hex.EncodeToString(hash[:]),
-	})
+	}
+	if len(input.AttachmentIDs) != 0 {
+		return m.sendWithAttachments(ctx, message, input.AttachmentIDs)
+	}
+	result, created, err := m.deps.Texts.SaveText(ctx, message)
 	if err != nil {
 		return Message{}, err
 	}
@@ -116,6 +118,18 @@ func (m *Module) SendMessage(ctx context.Context, input SendTextCommand) (Messag
 		m.publishMessage(ctx, MessageCreated, result)
 	}
 	return result, nil
+}
+
+func validAttachmentIDs(ids []string) bool {
+	if len(ids) > 5 {
+		return false
+	}
+	for i, id := range ids {
+		if !validDialogID(id) || slices.Contains(ids[:i], id) {
+			return false
+		}
+	}
+	return true
 }
 
 func validMessageText(text string) bool {

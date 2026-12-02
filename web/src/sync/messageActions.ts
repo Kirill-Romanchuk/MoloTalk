@@ -1,10 +1,11 @@
 import type { ServerEvent } from "@api/molotalk/v1/gateway_pb";
 import { Code, ConnectError } from "@connectrpc/connect";
 
-import { emptyHistory, type ChatMessage, type MessageDraft, type Store } from "../state/store";
+import { emptyHistory, type ChatMessage, type DraftFile, type MessageDraft, type Store } from "../state/store";
+import { MAX_MESSAGE_FILE_BYTES, messageFileContentType, type MessageFileApi, type UploadTicket } from "./avatarApi";
 import { newClientId } from "./clientId";
 import { messageFromWire } from "./messageApi";
-import type { MessageApi, MessagePage, MessageQuery } from "./ports";
+import type { DialogSession, MessageApi, MessagePage, MessageQuery } from "./ports";
 
 export function validText(text: string): boolean {
   return !/^\p{White_Space}*$/u.test(text) && validEditText(text);
@@ -14,12 +15,23 @@ export function validEditText(text: string): boolean {
   return !text.includes("\0") && [...text].length <= 4096;
 }
 
+export function canSendDraft(draft: MessageDraft): boolean {
+  const files = draft.files ?? [];
+  return validEditText(draft.text) && files.every((file) => file.status === "ready") &&
+    (files.length > 0 || validText(draft.text));
+}
+
 function put(messages: Map<string, ChatMessage>, item: ChatMessage) {
   const previous = messages.get(item.id);
-  if (!previous || item.revision > previous.revision ||
-    (item.revision === previous.revision && item.deleted && !previous.deleted)) {
-    messages.set(item.id, item);
+  const next = !previous || item.revision > previous.revision ||
+    (item.revision === previous.revision && item.deleted && !previous.deleted) ? item : previous;
+  if (next.deleted || !next.attachments?.length || next.attachmentsLinked) {
+    messages.set(item.id, next);
+    return;
   }
+  const confirmation = next === item ? previous : item;
+  messages.set(item.id, confirmation?.attachmentsLinked && confirmation.attachments?.length
+    ? { ...next, attachmentsLinked: true } : next);
 }
 
 function merge(...sources: readonly ChatMessage[][]): ChatMessage[] {
@@ -35,6 +47,7 @@ interface Window {
   deletions: Map<string, number>;
   authors: Map<string, Pick<ChatMessage, "authorName" | "authorAvatarId">>;
   dispose?: () => void;
+  scope: AbortController;
   request?: {
     controller: AbortController;
     edits: Map<string, ChatMessage>;
@@ -51,12 +64,26 @@ function withDeletion(window: Window, item: ChatMessage): ChatMessage {
   const revision = window.deletions.get(item.id) ?? 0;
   if (item.deleted && item.revision > revision) window.deletions.set(item.id, item.revision);
   if (revision >= item.revision && (revision > item.revision || !item.deleted)) {
-    return { ...item, revision, deleted: true, text: undefined };
+    return { ...item, revision, deleted: true, text: undefined, attachments: undefined, attachmentsLinked: false };
   }
   return item;
 }
 
 const emptyDraft: MessageDraft = { text: "" };
+
+interface FileAccess {
+  api: MessageFileApi;
+  session(): Promise<DialogSession | null>;
+  now(): number;
+}
+
+interface Upload {
+  chatId: string;
+  file: File;
+  ticket?: UploadTicket;
+  putDone?: boolean;
+  controller?: AbortController;
+}
 
 function accessDenied(error: unknown) {
   const code = ConnectError.from(error).code;
@@ -65,12 +92,64 @@ function accessDenied(error: unknown) {
 
 export function createMessageActions(
   store: Store, api: MessageApi, newId = newClientId, observe?: (items: ChatMessage[], summariesOnly?: boolean) => void,
+  fileAccess?: FileAccess,
 ) {
   let current: Window | undefined;
   let session = 0;
+  let fileKey = 0;
+  const uploads = new Map<string, Upload>();
 
   function replaceDraft(id: string, draft: MessageDraft) {
     store.update((state) => ({ drafts: { ...state.drafts, [id]: draft } }));
+  }
+
+  function updateFile(id: string, file: DraftFile, fileError?: MessageDraft["fileError"]) {
+    const draft = store.getState().drafts[id];
+    if (!draft?.files?.some(({ key }) => key === file.key)) return;
+    replaceDraft(id, { ...draft, files: draft.files.map((entry) => entry.key === file.key ? file : entry),
+      fileError: fileError ?? draft.fileError });
+  }
+
+  async function uploadFile(key: string) {
+    const upload = uploads.get(key);
+    const window = current;
+    if (!upload || !fileAccess || !window || window.id !== upload.chatId || upload.controller) return;
+    const controller = new AbortController();
+    upload.controller = controller;
+    const { file, chatId } = upload;
+    const active = () => current === window && uploads.get(key) === upload && !controller.signal.aborted;
+    const signal = AbortSignal.any([controller.signal, window.scope.signal]);
+    updateFile(chatId, { key, name: file.name, status: "uploading" });
+    try {
+      const currentSession = await fileAccess.session();
+      if (!currentSession || !active()) throw new ConnectError("session required", Code.Unauthenticated);
+      if (!upload.ticket || upload.ticket.expiresAt <= fileAccess.now()) {
+        const ticket = await fileAccess.api.prepare(currentSession.accessToken, file, signal);
+        if (!active()) return;
+        upload.ticket = ticket;
+        upload.putDone = false;
+      }
+      if (!active()) return;
+      if (!upload.putDone) {
+        await fileAccess.api.put(upload.ticket, file, signal);
+        if (!active()) return;
+        upload.putDone = true;
+      }
+      await fileAccess.api.complete(currentSession.accessToken, upload.ticket.id, signal);
+      if (!active()) return;
+      updateFile(chatId, { key, name: file.name, status: "ready", attachmentId: upload.ticket.id });
+      uploads.delete(key);
+    } catch (error) {
+      if (!active()) return;
+      const invalid = ConnectError.from(error).code === Code.InvalidArgument;
+      if (invalid) {
+        upload.ticket = undefined;
+        upload.putDone = false;
+      }
+      updateFile(chatId, { key, name: file.name, status: "failed" }, invalid ? "format" : undefined);
+    } finally {
+      if (upload.controller === controller) upload.controller = undefined;
+    }
   }
 
   function putInWindow(item: ChatMessage) {
@@ -90,7 +169,9 @@ export function createMessageActions(
     const original = store.getState().history.items.find((item) => item.id === id);
     if (revision <= (window.deletions.get(id) ?? 0) || (original && revision < original.revision)) return;
     window.deletions.set(id, revision);
-    if (original) putInWindow({ ...original, deleted: true, text: undefined, revision });
+    if (original) putInWindow({
+      ...original, deleted: true, text: undefined, attachments: undefined, attachmentsLinked: false, revision,
+    });
     else void read();
   }
 
@@ -176,16 +257,28 @@ export function createMessageActions(
   }
 
   function close() {
-    current?.request?.controller.abort();
-    current?.dispose?.();
+    const window = current;
     current = undefined;
+    window?.request?.controller.abort();
+    window?.scope.abort();
+    window?.dispose?.();
+    if (window) {
+      for (const [key, upload] of uploads) {
+        if (upload.chatId !== window.id || !upload.controller) continue;
+        upload.controller.abort();
+        upload.controller = undefined;
+        updateFile(window.id, { key, name: upload.file.name, status: "failed" });
+      }
+    }
     store.update({ history: emptyHistory() });
   }
 
   return {
     open(id: string) {
       close();
-      const window: Window = { id, loaded: false, floor: null, deletions: new Map(), authors: new Map() };
+      const window: Window = {
+        id, loaded: false, floor: null, deletions: new Map(), authors: new Map(), scope: new AbortController(),
+      };
       current = window;
       store.update({ history: emptyHistory(id) });
       const refreshVisible = () => {
@@ -203,6 +296,9 @@ export function createMessageActions(
     close,
     discard(chatId: string) {
       if (current?.id === chatId) close();
+      for (const [key, upload] of uploads) {
+        if (upload.chatId === chatId) uploads.delete(key);
+      }
       store.update((state) => {
         const drafts = { ...state.drafts };
         const messages = { ...state.messages };
@@ -216,6 +312,7 @@ export function createMessageActions(
     reset() {
       session += 1;
       close();
+      uploads.clear();
       store.update({ drafts: {} });
     },
     event(frame: ServerEvent) {
@@ -263,25 +360,81 @@ export function createMessageActions(
     draft(id: string, text: string) {
       const before = store.getState().drafts[id] ?? emptyDraft;
       if (before.pending?.status !== "sending") {
-        replaceDraft(id, { text, pending: before.text === text ? before.pending : undefined });
+        replaceDraft(id, { ...before, text, pending: before.text === text ? before.pending : undefined });
       }
+    },
+    addFiles(id: string, chosen: File[]) {
+      if (!fileAccess || current?.id !== id) return;
+      const draft = store.getState().drafts[id] ?? emptyDraft;
+      if (draft.pending?.status === "sending") return;
+      const files = [...draft.files ?? []];
+      let fileError: MessageDraft["fileError"];
+      const added: string[] = [];
+      for (const file of chosen) {
+        if (files.length >= 5) { fileError = "count"; break; }
+        if (!messageFileContentType(file.name)) { fileError = "format"; continue; }
+        if (file.size === 0 || file.size > MAX_MESSAGE_FILE_BYTES) { fileError = "size"; continue; }
+        const key = String(++fileKey);
+        files.push({ key, name: file.name, status: "uploading" });
+        uploads.set(key, { chatId: id, file });
+        added.push(key);
+      }
+      replaceDraft(id, { ...draft, files, fileError, pending: added.length ? undefined : draft.pending });
+      for (const key of added) void uploadFile(key);
+    },
+    removeFile(id: string, key: string) {
+      const draft = store.getState().drafts[id];
+      if (current?.id !== id || !draft?.files || draft.pending?.status === "sending") return;
+      uploads.get(key)?.controller?.abort();
+      uploads.delete(key);
+      replaceDraft(id, { ...draft, files: draft.files.filter((file) => file.key !== key),
+        pending: undefined, fileError: undefined });
+    },
+    retryFile(id: string, key: string) {
+      if (uploads.get(key)?.chatId === id) return uploadFile(key);
+    },
+    async loadFile(chatId: string, messageId: string, id: string, thumbnail: boolean, signal: AbortSignal) {
+      const window = current;
+      const allowed = () => {
+        if (!window || window !== current || window.id !== chatId || signal.aborted) return false;
+        const item = store.getState().history.items.find((message) => message.id === messageId);
+        return Boolean(!item?.deleted && item?.attachmentsLinked && item.attachments?.some((file) => file.id === id));
+      };
+      if (!window || !fileAccess || !allowed()) throw new ConnectError("attachment unavailable", Code.NotFound);
+      const user = await fileAccess.session();
+      if (!user || !allowed()) throw new ConnectError("attachment unavailable", Code.NotFound);
+      const request = AbortSignal.any([signal, window.scope.signal]);
+      const content = await (thumbnail
+        ? fileAccess.api.thumbnail(user.accessToken, id, request)
+        : fileAccess.api.download(user.accessToken, id, request));
+      if (!allowed()) throw new ConnectError("attachment unavailable", Code.NotFound);
+      return content;
     },
     async send(id: string) {
       const draft = store.getState().drafts[id] ?? emptyDraft;
-      if (draft.pending?.status === "sending" || !validText(draft.text)) return;
+      if (draft.pending?.status === "sending" || !canSendDraft(draft)) return;
       const version = session;
       const key = draft.pending?.id ?? newId();
-      replaceDraft(id, { text: draft.text, pending: { id: key, status: "sending" } });
+      const ids = draft.files?.flatMap((file) => file.attachmentId ? [file.attachmentId] : []) ?? [];
+      const window = current;
+      if (ids.length > 0 && window?.id !== id) return;
+      replaceDraft(id, { ...draft, pending: { id: key, status: "sending" } });
       const currentAttempt = () => session === version && store.getState().drafts[id]?.pending?.id === key;
       try {
-        const message = await api.send(id, key, draft.text);
+        const message = await (ids.length > 0
+          ? api.send(id, key, draft.text, ids, window?.scope.signal)
+          : api.send(id, key, draft.text));
         if (!currentAttempt()) return;
+        if (ids.length > 0 && current !== window) {
+          replaceDraft(id, { ...draft, pending: { id: key, status: "failed" } });
+          return;
+        }
         replaceDraft(id, emptyDraft);
         observe?.([message]);
         putInWindow(message);
       } catch {
         if (currentAttempt()) {
-          replaceDraft(id, { text: draft.text, pending: { id: key, status: "failed" } });
+          replaceDraft(id, { ...draft, pending: { id: key, status: "failed" } });
         }
       }
     },

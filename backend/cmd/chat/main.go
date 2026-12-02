@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
+	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -58,6 +59,16 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 	if err != nil {
 		return bootstrap.Application{}, err
 	}
+	var media chat.AttachmentMedia
+	if address := os.Getenv("CHAT_MEDIA_URL"); address != "" {
+		clientSettings := settings
+		clientSettings.ExpectedService = internalrpc.ServiceMedia
+		client, err := clientSettings.NewConnectClient(address)
+		if err != nil {
+			return bootstrap.Application{}, fmt.Errorf("chat: configure Media mTLS: %w", err)
+		}
+		media = chatrpc.AttachedMedia{Client: internalconnect.NewMediaInternalServiceClient(client)}
+	}
 
 	dsn := os.Getenv("DATABASE_URL")
 	if dsn == "" {
@@ -86,6 +97,7 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 		Dialogs: store, Texts: store, Events: events, Access: store, CursorKey: cursorKey,
 		Clock: clk, IDs: idgen.NewSystem(clk), Receipts: store, ReceiptEvents: receiptEvents,
 		Groups: store, UnitOfWork: store, Chooser: chooser.Random{}, GroupEvents: groupEvents,
+		AttachmentCommands: store, Media: media, AttachmentSendDisabled: os.Getenv("CHAT_ATTACHMENT_SEND_DISABLED") == "true",
 	})
 	app := bootstrap.Application{
 		Readiness: []httpserver.ReadinessCheck{store},
@@ -93,13 +105,6 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 			server := rpc.NewServer()
 			molotalkv1connect.RegisterChatServiceHandler(server, chatrpc.New(module, verify))
 			rpc.Mount(routes, server)
-			return nil
-		},
-		Shutdown: func(context.Context) error {
-			if publisher != nil {
-				publisher.Close()
-			}
-			pool.Close()
 			return nil
 		},
 	}
@@ -110,10 +115,50 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 			internalconnect.ChatInternalServiceCheckChatAccessProcedure: policy[internalconnect.ChatInternalServiceCheckChatAccessProcedure],
 		}, internalrpc.WithLogger(logging.New(os.Stdout, config.Chat.Name)))
 		if err != nil {
-			return app, err
+			if publisher != nil {
+				publisher.Close()
+			}
+			pool.Close()
+			return bootstrap.Application{}, err
 		}
 		internalconnect.RegisterChatInternalServiceHandler(server.Connect(), chatrpc.NewInternal(module))
 		app.Internal = &bootstrap.Internal{Settings: settings, Server: server}
 	}
+	worker, cancel := context.WithCancel(ctx)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		if media != nil {
+			recoverAttachments(worker, module, logging.New(os.Stdout, config.Chat.Name))
+		}
+	}()
+	app.Shutdown = func(ctx context.Context) error {
+		cancel()
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-done:
+		}
+		if publisher != nil {
+			publisher.Close()
+		}
+		pool.Close()
+		return nil
+	}
 	return app, nil
+}
+
+func recoverAttachments(ctx context.Context, module *chat.Module, logger *logging.Logger) {
+	ticker := time.NewTicker(2 * time.Second)
+	defer ticker.Stop()
+	for {
+		if err := module.RecoverAttachments(ctx); err != nil && ctx.Err() == nil {
+			logger.Write(logging.Record{Operation: "recover_attachment_commands", Result: logging.ResultError})
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+		}
+	}
 }

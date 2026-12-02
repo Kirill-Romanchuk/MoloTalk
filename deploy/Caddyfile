@@ -22,7 +22,7 @@ https://localhost:444 {
 
 	@avatar_preflight {
 		method OPTIONS
-		path /{$MINIO_BUCKET:molotalk}/avatars/temp/* /{$MINIO_BUCKET:molotalk}/avatars/versions/*
+		path /{$MINIO_BUCKET:molotalk}/avatars/temp/* /{$MINIO_BUCKET:molotalk}/avatars/versions/* /{$MINIO_BUCKET:molotalk}/messages/temp/* /{$MINIO_BUCKET:molotalk}/messages/versions/*
 		header Origin {$MEDIA_WEB_ORIGIN:https://localhost}
 	}
 	handle @avatar_preflight {
@@ -35,7 +35,7 @@ https://localhost:444 {
 
 	@avatar_put {
 		method PUT
-		path /{$MINIO_BUCKET:molotalk}/avatars/temp/*
+		path /{$MINIO_BUCKET:molotalk}/avatars/temp/* /{$MINIO_BUCKET:molotalk}/messages/temp/*
 	}
 	handle @avatar_put {
 		request_body {
@@ -46,7 +46,7 @@ https://localhost:444 {
 
 	@avatar_get {
 		method GET
-		path /{$MINIO_BUCKET:molotalk}/avatars/versions/*
+		path /{$MINIO_BUCKET:molotalk}/avatars/versions/* /{$MINIO_BUCKET:molotalk}/messages/versions/*
 	}
 	handle @avatar_get {
 		import avatar_proxy
