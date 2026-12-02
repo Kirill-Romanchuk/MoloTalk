@@ -41,7 +41,7 @@ Compose secret или монтирование `/run/secrets/...`; они не �
 | Процедура | Вызывающие |
 | --- | --- |
 | `AuthInternalService.IntrospectSession` | `gateway` |
-| `ChatInternalService.GetUserChatIds` | `gateway` |
+| `ChatInternalService.GetUserChatIds` | `gateway`, `presence` |
 | `ChatInternalService.CheckChatAccess` | `gateway`, `media` |
 | `MediaInternalService.ReserveAttachments` | `chat` |
 | `MediaInternalService.ResolveAttachmentReservation` | `chat` |

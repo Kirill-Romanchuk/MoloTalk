@@ -88,6 +88,10 @@ bash deploy/generate-gateway-certs.sh
 docker compose --project-directory . --env-file .env.example -f deploy/docker-compose.yml -f deploy/gateway.compose.yml up --build --wait
 ```
 
+Live-контур использует сертификат Presence с назначениями serverAuth и clientAuth.
+Для локального окружения со старым комплектом сгенерируйте новый комплект в отдельном
+каталоге и задайте `GATEWAY_TLS_DIR` для всех сервисов live-контура.
+
 Gateway открывает внешний маршрут `/ws` через Caddy и обращается к Auth и Chat по внутреннему mTLS. При изменении внешнего HTTPS-порта укажите точный origin, например `GATEWAY_ALLOWED_ORIGINS=https://localhost:8443`. Генератор рассчитан на локальную среду и кладёт ключи в каталог с ограниченным доступом. Для других окружений используйте собственные сертификаты с сервисными идентификаторами из [описания внутреннего RPC](docs/internal-rpc.md).
 
 Конфигурация Gateway задаёт Auth адрес `AUTH_NATS_URL`. После сохранения нового имени Auth отправляет `ProfileChanged` через NATS Core, а Gateway проверяет активность сеансов и актуальный доступ к общему чату. При сбое NATS профиль остаётся сохранённым и доступным через API. Повторной доставки пропущенных событий нет. При запуске без `AUTH_NATS_URL` публикация отключена.
