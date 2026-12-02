@@ -33,6 +33,7 @@ var adapterPackages = []string{
 	"media/mediarpc",
 	"media/postgres",
 	"media/s3",
+	"presence/redisstore",
 }
 
 // Инфраструктурные пакеты, которые прикладной и доменный код получает только

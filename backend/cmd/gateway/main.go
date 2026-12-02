@@ -76,7 +76,17 @@ func configure(_ context.Context) (bootstrap.Application, error) {
 		return bootstrap.Application{}, fmt.Errorf("gateway: configure Chat mTLS: %w", err)
 	}
 
+	var presenceClient gateway.PresenceClient
+	if presenceURL := os.Getenv("GATEWAY_PRESENCE_URL"); presenceURL != "" {
+		settings.ExpectedService = internalrpc.ServicePresence
+		client, err := settings.NewConnectClient(presenceURL)
+		if err != nil {
+			return bootstrap.Application{}, fmt.Errorf("gateway: configure Presence mTLS: %w", err)
+		}
+		presenceClient = transport.Presence{Client: internalconnect.NewPresenceInternalServiceClient(client)}
+	}
 	module := gateway.New(gateway.Deps{
+		Presence: presenceClient,
 		Verify: func(raw string) (gateway.Session, error) {
 			claims, err := verify(raw)
 			return gateway.Session{ID: claims.SessionID, AccountID: claims.UserID, ExpiresAt: claims.ExpiresAt}, err

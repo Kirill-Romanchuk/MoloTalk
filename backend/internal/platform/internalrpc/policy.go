@@ -39,7 +39,8 @@ func ProposedPolicy() Policy {
 			ServiceGateway: {},
 		},
 		internalconnect.ChatInternalServiceGetUserChatIdsProcedure: {
-			ServiceGateway: {},
+			ServiceGateway:  {},
+			ServicePresence: {},
 		},
 		internalconnect.ChatInternalServiceCheckChatAccessProcedure: {
 			ServiceGateway: {},

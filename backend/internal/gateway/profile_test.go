@@ -48,7 +48,16 @@ func (s *profileSessions) CheckSession(_ context.Context, session gateway.Sessio
 	return session.ID != "contact" || !s.revoked.Load(), nil
 }
 
-func TestProfileChangedRequiresActiveSessionAndCurrentSharedChat(t *testing.T) {
+func TestAccountEventsRequireActiveSessionAndCurrentSharedChat(t *testing.T) {
+	for name, event := range map[string]gateway.Event{
+		"profile":  {ProfileOwnerID: "owner", Payload: []byte("profile")},
+		"presence": {PresenceUserID: "owner", Payload: []byte("profile")},
+	} {
+		t.Run(name, func(t *testing.T) { testSharedChatAudience(t, event) })
+	}
+}
+
+func testSharedChatAudience(t *testing.T, event gateway.Event) {
 	clk := clock.NewManual(time.Now())
 	chats := &profileMembership{checkReached: make(chan struct{}), resumeCheck: make(chan struct{})}
 	auth := new(profileSessions)
@@ -76,7 +85,7 @@ func TestProfileChangedRequiresActiveSessionAndCurrentSharedChat(t *testing.T) {
 	}
 
 	publish := func() {
-		module.Publish(gateway.Event{ProfileOwnerID: "owner", Payload: []byte("profile")})
+		module.Publish(event)
 		for _, socket := range []*fakeSocket{owner, secondTab} {
 			if string(expectChannel(t, socket.out).Event) != "profile" {
 				t.Fatal("owner did not receive the profile event")

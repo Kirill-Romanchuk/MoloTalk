@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/clock"
+	"github.com/MoloTeam/MoloTalk/backend/internal/platform/idgen"
 )
 
 const (
@@ -77,16 +78,19 @@ type Event struct {
 	RecipientID    string
 	FormerMemberID string
 	ProfileOwnerID string
+	PresenceUserID string
 	Payload        []byte
-	profileChats   []string
+	subjectChats   []string
 }
 
 type Deps struct {
-	Verify func(string) (Session, error)
-	Auth   AuthClient
-	Chats  ChatAccessClient
-	Clock  clock.Clock
-	Tick   func(time.Duration) (<-chan time.Time, func())
+	Verify   func(string) (Session, error)
+	Auth     AuthClient
+	Chats    ChatAccessClient
+	Clock    clock.Clock
+	Presence PresenceClient
+	IDs      idgen.IDGenerator
+	Tick     func(time.Duration) (<-chan time.Time, func())
 }
 
 type Limits struct {
@@ -122,6 +126,9 @@ func New(deps Deps, limits Limits) *Module {
 			ticker := time.NewTicker(interval)
 			return ticker.C, ticker.Stop
 		}
+	}
+	if deps.Presence != nil && deps.IDs == nil {
+		deps.IDs = idgen.NewSystem(deps.Clock)
 	}
 	return &Module{deps: deps, limits: limits, peers: make(map[*peer]struct{})}
 }
@@ -176,6 +183,11 @@ func (m *Module) Serve(ctx context.Context, socket Socket) {
 	var workers sync.WaitGroup
 	workers.Go(p.write)
 	workers.Go(p.monitor)
+	if probe, ok := socket.(probeSocket); ok && m.deps.Presence != nil {
+		if id, err := m.deps.IDs.NewID(); err == nil {
+			workers.Go(func() { p.watchPresence(probe, id.String()) })
+		}
+	}
 
 	p.read()
 	cancel(nil)
@@ -313,8 +325,15 @@ func (p *peer) identify(raw string) bool {
 	return true
 }
 
-func (p *peer) sharesProfileChat(ctx context.Context, event *Event, recipientID string) bool {
-	for _, chatID := range event.profileChats {
+func (event Event) subject() string {
+	if event.PresenceUserID != "" {
+		return event.PresenceUserID
+	}
+	return event.ProfileOwnerID
+}
+
+func (p *peer) sharesSubjectChat(ctx context.Context, event *Event, recipientID string) bool {
+	for _, chatID := range event.subjectChats {
 		allowed, err := p.module.deps.Chats.CheckAccess(ctx, chatID, recipientID)
 		if err != nil || ctx.Err() != nil {
 			return false
@@ -322,7 +341,7 @@ func (p *peer) sharesProfileChat(ctx context.Context, event *Event, recipientID 
 		if !allowed {
 			continue
 		}
-		allowed, err = p.module.deps.Chats.CheckAccess(ctx, chatID, event.ProfileOwnerID)
+		allowed, err = p.module.deps.Chats.CheckAccess(ctx, chatID, event.subject())
 		if err != nil || ctx.Err() != nil {
 			return false
 		}
@@ -379,8 +398,8 @@ func (p *peer) allowed(owner *authorization, event *Event) bool {
 		p.stopCurrent(owner, CloseRevoked)
 		return false
 	}
-	if event.ProfileOwnerID != "" && event.ProfileOwnerID != session.AccountID {
-		return p.sharesProfileChat(ctx, event, session.AccountID) && p.module.deps.Clock.Now().Before(session.ExpiresAt)
+	if event.subject() != "" && event.subject() != session.AccountID {
+		return p.sharesSubjectChat(ctx, event, session.AccountID) && p.module.deps.Clock.Now().Before(session.ExpiresAt)
 	}
 	if event.ChatID == "" || event.FormerMemberID == session.AccountID {
 		return p.module.deps.Clock.Now().Before(session.ExpiresAt)
@@ -441,11 +460,11 @@ func (p *peer) check() {
 // Publish places a vetted broker event in candidate queues. The writer checks
 // session and current membership before transmitting it.
 func (m *Module) Publish(event Event) {
-	if event.ProfileOwnerID != "" {
+	if event.subject() != "" {
 		ctx, cancel := context.WithTimeout(context.Background(), m.limits.RPCDeadline)
-		snapshot, err := m.deps.Chats.GetSnapshot(ctx, event.ProfileOwnerID)
+		snapshot, err := m.deps.Chats.GetSnapshot(ctx, event.subject())
 		if err == nil && ctx.Err() == nil {
-			event.profileChats = append([]string(nil), snapshot.ChatIDs...)
+			event.subjectChats = append([]string(nil), snapshot.ChatIDs...)
 		}
 		cancel()
 	}
@@ -455,7 +474,7 @@ func (m *Module) Publish(event Event) {
 		p.mu.Lock()
 		if owner := p.current; owner != nil && p.ctx.Err() == nil &&
 			(event.RecipientID == "" || event.RecipientID == owner.session.AccountID) &&
-			(event.ProfileOwnerID == "" || event.ProfileOwnerID == owner.session.AccountID || len(event.profileChats) != 0) {
+			(event.subject() == "" || event.subject() == owner.session.AccountID || len(event.subjectChats) != 0) {
 			p.offer(queued{owner: owner, event: &event})
 		}
 		p.mu.Unlock()

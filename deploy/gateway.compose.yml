@@ -46,11 +46,32 @@ services:
       - media_internal_key
       - gateway_internal_ca
 
+  presence:
+    environment:
+      PRESENCE_REDIS_URL: redis://redis:6379
+      PRESENCE_NATS_URL: nats://nats:4222
+      PRESENCE_CHAT_URL: https://chat:9443
+      PRESENCE_JWT_VERIFY_KEY_FILE: /run/secrets/chat_jwt_verify_key
+      INTERNAL_RPC_ENABLED: "true"
+      INTERNAL_RPC_ADDR: 0.0.0.0:9443
+      INTERNAL_RPC_SERVER_CERT_FILE: /run/secrets/presence_internal_cert
+      INTERNAL_RPC_SERVER_KEY_FILE: /run/secrets/presence_internal_key
+      INTERNAL_RPC_CLIENT_CA_FILE: /run/secrets/gateway_internal_ca
+      INTERNAL_RPC_CLIENT_CERT_FILE: /run/secrets/presence_internal_cert
+      INTERNAL_RPC_CLIENT_KEY_FILE: /run/secrets/presence_internal_key
+      INTERNAL_RPC_SERVER_CA_FILE: /run/secrets/gateway_internal_ca
+    secrets:
+      - chat_jwt_verify_key
+      - gateway_internal_ca
+      - presence_internal_cert
+      - presence_internal_key
+
   gateway:
     environment:
       GATEWAY_LIVE_ENABLED: "true"
       GATEWAY_AUTH_URL: https://auth:9443
       GATEWAY_CHAT_URL: https://chat:9443
+      GATEWAY_PRESENCE_URL: https://presence:9443
       GATEWAY_NATS_URL: nats://nats:4222
       GATEWAY_ALLOWED_ORIGINS: ${GATEWAY_ALLOWED_ORIGINS:-https://localhost}
       GATEWAY_JWT_VERIFY_KEY_FILE: /run/secrets/chat_jwt_verify_key
@@ -83,3 +104,7 @@ secrets:
     file: ${GATEWAY_TLS_DIR:-./deploy/data/gateway-tls}/media.pem
   media_internal_key:
     file: ${GATEWAY_TLS_DIR:-./deploy/data/gateway-tls}/media.key
+  presence_internal_cert:
+    file: ${GATEWAY_TLS_DIR:-./deploy/data/gateway-tls}/presence.pem
+  presence_internal_key:
+    file: ${GATEWAY_TLS_DIR:-./deploy/data/gateway-tls}/presence.key

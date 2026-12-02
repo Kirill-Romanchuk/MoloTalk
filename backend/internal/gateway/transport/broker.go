@@ -33,7 +33,7 @@ func OpenBroker(address string, publish func(gateway.Event)) (*Broker, error) {
 		publish(gateway.Event{
 			ChatID: publication.Audience.ChatID, RecipientID: publication.Audience.RecipientID,
 			FormerMemberID: publication.Audience.FormerMemberID, ProfileOwnerID: publication.Audience.ProfileOwnerID,
-			Payload: event,
+			PresenceUserID: publication.Audience.PresenceUserID, Payload: event,
 		})
 	})
 	if err != nil {
