@@ -50,6 +50,7 @@ services:
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required}
+      MINIO_API_CORS_ALLOW_ORIGIN: ${MEDIA_WEB_ORIGIN:-https://localhost}
     volumes:
       - minio-data:/data
     ports:
@@ -71,6 +72,8 @@ services:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required}
       MINIO_BUCKET: ${MINIO_BUCKET:?MINIO_BUCKET is required}
+      MEDIA_S3_ACCESS_KEY: ${MEDIA_S3_ACCESS_KEY:?MEDIA_S3_ACCESS_KEY is required}
+      MEDIA_S3_SECRET_KEY: ${MEDIA_S3_SECRET_KEY:?MEDIA_S3_SECRET_KEY is required}
     volumes:
       - ./deploy/scripts/init-bucket.sh:/scripts/init-bucket.sh:ro
     entrypoint: ["/bin/sh", "/scripts/init-bucket.sh"]
@@ -166,6 +169,15 @@ services:
       HTTP_HOST: 0.0.0.0
       MEDIA_HTTP_PORT: ${MEDIA_HTTP_PORT:-8083}
       READINESS_TIMEOUT: ${READINESS_TIMEOUT:-1s}
+      DATABASE_URL: postgres://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?sslmode=disable
+      MEDIA_JWT_VERIFY_KEY_FILE: /run/secrets/chat_jwt_verify_key
+      MEDIA_S3_ENDPOINT: http://minio:9000
+      MEDIA_S3_ORIGIN: https://localhost:${MEDIA_S3_HTTPS_PORT:-9443}
+      MEDIA_S3_BUCKET: ${MINIO_BUCKET:?MINIO_BUCKET is required}
+      MEDIA_S3_ACCESS_KEY: ${MEDIA_S3_ACCESS_KEY:?MEDIA_S3_ACCESS_KEY is required}
+      MEDIA_S3_SECRET_KEY: ${MEDIA_S3_SECRET_KEY:?MEDIA_S3_SECRET_KEY is required}
+    secrets:
+      - chat_jwt_verify_key
     depends_on:
       postgres:
         condition: service_healthy
@@ -180,7 +192,7 @@ services:
       migrate:
         condition: service_completed_successfully
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:${MEDIA_HTTP_PORT:-8083}/healthz"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:${MEDIA_HTTP_PORT:-8083}/readyz"]
       interval: 5s
       timeout: 3s
       retries: 12
@@ -261,6 +273,10 @@ services:
         condition: service_healthy
     ports:
       - "127.0.0.1:${HTTPS_PORT:-443}:443"
+      - "127.0.0.1:${MEDIA_S3_HTTPS_PORT:-9443}:444"
+    environment:
+      MINIO_BUCKET: ${MINIO_BUCKET:?MINIO_BUCKET is required}
+      MEDIA_WEB_ORIGIN: ${MEDIA_WEB_ORIGIN:-https://localhost}
     volumes:
       - caddy-data:/data
       - caddy-config:/config

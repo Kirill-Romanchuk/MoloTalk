@@ -3,6 +3,7 @@ import { Link, useNavigate } from "react-router-dom";
 
 import { useAppActions, useAppState, useDialogActions } from "../../app/AppProvider";
 import { CreateGroup } from "./GroupControls";
+import { Avatar } from "../access/Avatar";
 
 export function DialogsScreen() {
   const { chats, selectedChatId, dialogList, dialogSearch, directChatStatus, dialogVersion, unreadCounts } = useAppState();
@@ -55,6 +56,7 @@ export function DialogsScreen() {
                     disabled={directChatStatus === "loading"}
                     onClick={() => void openDirectChat(user.id)}
                   >
+                    <Avatar id={user.avatarAttachmentId} name={user.displayName} />
                     {user.displayName}{user.username ? ` (@${user.username})` : ""}
                   </button>
                 </li>
@@ -80,6 +82,7 @@ export function DialogsScreen() {
               {chats.map((chat) => (
                 <li key={chat.id} className={chat.id === selectedChatId ? "selected" : undefined}>
                   <Link to={`/chats/${chat.id}`} onClick={() => actions.selectChat(chat.id)} aria-current={chat.id === selectedChatId ? "page" : undefined}>
+                    {chat.kind === "direct" && <Avatar id={chat.avatarAttachmentId} name={chat.title} />}
                     {chat.title}
                   </Link>
                   <UnreadCount count={unreadCounts[chat.id] ?? chat.unreadCount} />

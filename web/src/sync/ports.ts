@@ -10,6 +10,7 @@ export interface ApiPort {
   login(input: Credentials): Promise<SessionTokens>;
   getMe(accessToken: string): Promise<Profile>;
   updateProfile(accessToken: string, displayName: string): Promise<Profile>;
+  updateAvatar(accessToken: string, attachmentId: string | null, signal?: AbortSignal): Promise<Profile>;
   changePassword(accessToken: string, input: PasswordChange): Promise<void>;
   refreshToken(refreshToken: string): Promise<SessionTokens>;
   logout(accessToken: string): Promise<void>;

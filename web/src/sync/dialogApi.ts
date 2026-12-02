@@ -43,7 +43,7 @@ export function createDialogApi({ transport, session }: DialogApiOptions): Dialo
       const { userId, options } = await authenticated();
       const response = await auth.searchUsers({ query }, options);
       return response.users.filter((user) => user.id !== userId)
-        .map(({ id, displayName, username }) => ({ id, displayName, username }));
+        .map(({ id, displayName, username, avatarAttachmentId }) => ({ id, displayName, username, avatarAttachmentId }));
     },
     async createDirectChat(peerUserId) {
       const { userId, options } = await authenticated();
@@ -82,13 +82,15 @@ function summary(chat: Chat | undefined, userId: string): ChatSummary {
   }
 
   const kind = chat.kind === ChatKind.GROUP ? "group" : "direct";
+  const peer = kind === "direct" ? chat.members.find(({ user }) => user && user.id !== userId)?.user : undefined;
   const title = kind === "group"
     ? (chat.name ?? "Групповой диалог")
-    : (chat.members.find(({ user }) => user && user.id !== userId)?.user?.displayName ?? "Личный диалог");
-  const result: ChatSummary = { id: chat.id, title, kind, lastMessageId: chat.lastMessageId, unreadCount: chat.unreadCount };
+    : (peer?.displayName ?? "Личный диалог");
+  const result: ChatSummary = { id: chat.id, title, kind, lastMessageId: chat.lastMessageId,
+    unreadCount: chat.unreadCount, avatarAttachmentId: peer?.avatarAttachmentId };
   if (kind === "group") {
     result.members = chat.members.flatMap(({ user, role }): GroupMember[] => user ? [{
-      id: user.id, displayName: user.displayName, username: user.username,
+      id: user.id, displayName: user.displayName, username: user.username, avatarAttachmentId: user.avatarAttachmentId,
       role: role === MemberRole.OWNER ? "owner" : role === MemberRole.ADMIN ? "admin" : "member",
     }] : []);
   }

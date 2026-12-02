@@ -33,7 +33,7 @@ interface Window {
   floor: string | null;
   loaded: boolean;
   deletions: Map<string, number>;
-  authorNames: Map<string, string>;
+  authors: Map<string, Pick<ChatMessage, "authorName" | "authorAvatarId">>;
   dispose?: () => void;
   request?: {
     controller: AbortController;
@@ -42,9 +42,9 @@ interface Window {
   };
 }
 
-function withAuthorName(window: Window, item: ChatMessage): ChatMessage {
-  const authorName = window.authorNames.get(item.authorId);
-  return authorName !== undefined && authorName !== item.authorName ? { ...item, authorName } : item;
+function withAuthor(window: Window, item: ChatMessage): ChatMessage {
+  const author = window.authors.get(item.authorId);
+  return author ? { ...item, ...author } : item;
 }
 
 function withDeletion(window: Window, item: ChatMessage): ChatMessage {
@@ -76,7 +76,7 @@ export function createMessageActions(
   function putInWindow(item: ChatMessage) {
     if (!current || current.id !== item.chatId) return;
     if (store.getState().history.status === "unavailable") return;
-    item = withAuthorName(current, withDeletion(current, item));
+    item = withAuthor(current, withDeletion(current, item));
     const request = current.request;
     if (request) {
       put(request.edits, item);
@@ -147,10 +147,10 @@ export function createMessageActions(
       const inRead = new Set(messages.map((item) => item.id));
       const existing = older ? previous : previous.filter((item) => inRead.has(item.id));
       const concurrent = [...request.edits.values()].filter((item) => nextFloor === null || item.id >= nextFloor);
-      for (const { authorId, authorName } of messages) {
-        if (authorName) window.authorNames.set(authorId, authorName);
+      for (const { authorId, authorName, authorAvatarId } of messages) {
+        if (authorName) window.authors.set(authorId, { authorName, authorAvatarId });
       }
-      const merged = merge(messages, existing, concurrent).map((item) => withAuthorName(window, withDeletion(window, item)));
+      const merged = merge(messages, existing, concurrent).map((item) => withAuthor(window, withDeletion(window, item)));
       window.floor = nextFloor;
       window.loaded = true;
       observe?.(messages, true);
@@ -161,7 +161,7 @@ export function createMessageActions(
       if (accessDenied(error)) {
         window.loaded = false;
         window.floor = null;
-        window.authorNames.clear();
+        window.authors.clear();
         store.update({ history: { ...emptyHistory(window.id), status: "unavailable" } });
       } else {
         store.update((state) => ({ history: { ...state.history, status: "error", paging: false } }));
@@ -185,7 +185,7 @@ export function createMessageActions(
   return {
     open(id: string) {
       close();
-      const window: Window = { id, loaded: false, floor: null, deletions: new Map(), authorNames: new Map() };
+      const window: Window = { id, loaded: false, floor: null, deletions: new Map(), authors: new Map() };
       current = window;
       store.update({ history: emptyHistory(id) });
       const refreshVisible = () => {

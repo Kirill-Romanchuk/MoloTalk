@@ -19,7 +19,7 @@ if [[ "$1" != compose ]]; then
 fi
 
 for argument in "$@"; do
-  case "$argument" in up|ps|down) operation=$argument; break ;; esac
+  case "$argument" in up|ps|down|exec) operation=$argument; break ;; esac
 done
 while [[ "$1" != -p ]]; do shift; done
 project=$2
@@ -34,6 +34,9 @@ case "$operation" in
     [[ "$project" == "$(cat "$BROWSER_E2E_TEST_STATE")" ]] || exit 84
     echo '{"Service":"gateway","State":"running","Health":"healthy","Command":"secret-diagnostic","ExitCode":0}'
     echo '{"Service":"PRIVATE-TOKEN","State":"running","ExitCode":0}'
+    ;;
+  exec)
+    [[ "$project" == "$(cat "$BROWSER_E2E_TEST_STATE")" ]] || exit 86
     ;;
   down)
     [[ "$project" == "$(cat "$BROWSER_E2E_TEST_STATE")" ]] || exit 85
@@ -63,7 +66,7 @@ async function fixture(t, mode) {
   await Promise.all(["bin", "deploy", "scripts/ci"].map((path) => mkdir(join(root, path), { recursive: true })));
   const state = join(root, "resources");
   await Promise.all([
-    ...["browser-e2e-tools.mjs", "run-browser-e2e.sh"].map((name) =>
+    ...["browser-e2e-tools.mjs", "run-browser-e2e.sh", "avatar-commit-retry.sql"].map((name) =>
       copyFile(new URL(name, import.meta.url), join(root, "scripts/ci", name))),
     copyFile(new URL("../../deploy/generate-gateway-certs.sh", import.meta.url), join(root, "deploy/generate-gateway-certs.sh")),
     writeFile(join(root, ".env.example"), "HTTPS_PORT=443\nMINIO_S3_PORT=9000\n"),

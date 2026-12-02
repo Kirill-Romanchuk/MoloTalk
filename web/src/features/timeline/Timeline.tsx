@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useAppState, useMessageActions, useReceiptActions } from "../../app/AppProvider";
 import type { ChatMessage, ReceiptSummary } from "../../state/store";
 import { validEditText } from "../../sync/messageActions";
+import { Avatar } from "../access/Avatar";
 
 const timeLabel = new Intl.DateTimeFormat("ru", { hour: "2-digit", minute: "2-digit" });
 
@@ -47,6 +48,7 @@ function MessageRow({ item, own, summary }: { item: ChatMessage; own: boolean; s
   return (
     <li data-message-id={item.id} className={own ? "own-message" : undefined}>
       <div className="message-meta">
+        <Avatar id={item.authorAvatarId} name={item.authorName || "Автор"} />
         <strong>{own ? "Вы" : item.authorName}</strong>
         <time dateTime={new Date(item.createdAt).toISOString()}>{timeLabel.format(item.createdAt)}</time>
         {item.editedAt !== undefined && <small>изменено</small>}

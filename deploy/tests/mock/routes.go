@@ -112,12 +112,18 @@ type adaptedHandler struct {
 	} `json:"upstreams"`
 }
 
+type proxyTarget struct {
+	dial   string
+	method string
+}
+
 func checkCaddyRoutes(data []byte, public []publicRoute) error {
 	var config struct {
 		Apps struct {
 			HTTP struct {
 				Servers map[string]struct {
 					Routes []adaptedRoute `json:"routes"`
+					Listen []string       `json:"listen"`
 				} `json:"servers"`
 			} `json:"http"`
 		} `json:"apps"`
@@ -125,12 +131,26 @@ func checkCaddyRoutes(data []byte, public []publicRoute) error {
 	if err := json.Unmarshal(data, &config); err != nil {
 		return fmt.Errorf("adapted Caddy config: %w", err)
 	}
-	expected := map[string]string{"/ws": "gateway:" + servicePorts["gateway"]}
+	expected := map[string]proxyTarget{"/ws": {dial: "gateway:" + servicePorts["gateway"]}}
 	for _, route := range public {
-		expected[route.path] = route.service + ":" + servicePorts[route.service]
+		expected[route.path] = proxyTarget{dial: route.service + ":" + servicePorts[route.service], method: http.MethodPost}
 	}
 	seen := make(map[string]bool, len(expected))
 	for _, server := range config.Apps.HTTP.Servers {
+		if slices.Equal(server.Listen, []string{":444"}) {
+			avatarRoutes := map[string]proxyTarget{
+				"/molotalk/avatars/temp/*":     {dial: "minio:9000", method: http.MethodPut},
+				"/molotalk/avatars/versions/*": {dial: "minio:9000", method: http.MethodGet},
+			}
+			avatarSeen := make(map[string]bool, len(avatarRoutes))
+			if err := visitProxyRoutes(server.Routes, nil, avatarRoutes, avatarSeen); err != nil {
+				return err
+			}
+			if len(avatarSeen) != len(avatarRoutes) {
+				return errors.New("S3 listener is missing an avatar route")
+			}
+			continue
+		}
 		if err := visitProxyRoutes(server.Routes, nil, expected, seen); err != nil {
 			return err
 		}
@@ -146,7 +166,7 @@ func checkCaddyRoutes(data []byte, public []publicRoute) error {
 	return nil
 }
 
-func visitProxyRoutes(routes []adaptedRoute, ancestors [][]matcherSet, expected map[string]string, seen map[string]bool) error {
+func visitProxyRoutes(routes []adaptedRoute, ancestors [][]matcherSet, expected map[string]proxyTarget, seen map[string]bool) error {
 	for _, route := range routes {
 		chain := ancestors
 		if len(route.Match) > 0 {
@@ -166,7 +186,7 @@ func visitProxyRoutes(routes []adaptedRoute, ancestors [][]matcherSet, expected 
 	return nil
 }
 
-func checkProxyRule(chain [][]matcherSet, handler adaptedHandler, expected map[string]string, seen map[string]bool) error {
+func checkProxyRule(chain [][]matcherSet, handler adaptedHandler, expected map[string]proxyTarget, seen map[string]bool) error {
 	if len(handler.Upstreams) != 1 {
 		return errors.New("Caddy reverse_proxy must have exactly one upstream")
 	}
@@ -197,25 +217,25 @@ func checkProxyRule(chain [][]matcherSet, handler adaptedHandler, expected map[s
 		return fmt.Errorf("Caddy proxy to %s must have explicit paths on localhost", dial)
 	}
 	for _, path := range paths {
-		if strings.Contains(path, "*") {
+		target, ok := expected[path]
+		if !ok && strings.Contains(path, "*") {
 			return fmt.Errorf("Caddy proxy to %s uses wildcard path %s", dial, path)
+		}
+		if !ok {
+			return fmt.Errorf("unexpected Caddy proxy path %s to %s", path, dial)
 		}
 		if path == "/ws" {
 			if len(paths) != 1 || len(matchers["method"]) != 0 {
 				return errors.New("Caddy /ws must use its own exact path matcher")
 			}
-		} else if !slices.Equal(matchers["method"], []string{http.MethodPost}) {
-			return fmt.Errorf("Caddy %s uses methods %v, want POST only", path, matchers["method"])
-		}
-		upstream, ok := expected[path]
-		if !ok {
-			return fmt.Errorf("unexpected Caddy proxy path %s to %s", path, dial)
+		} else if !slices.Equal(matchers["method"], []string{target.method}) {
+			return fmt.Errorf("Caddy %s uses methods %v, want %s only", path, matchers["method"], target.method)
 		}
 		if seen[path] {
 			return fmt.Errorf("duplicate Caddy proxy path %s", path)
 		}
-		if upstream != dial {
-			return fmt.Errorf("Caddy %s reaches upstream %s, want %s", path, dial, upstream)
+		if target.dial != dial {
+			return fmt.Errorf("Caddy %s reaches upstream %s, want %s", path, dial, target.dial)
 		}
 		seen[path] = true
 	}

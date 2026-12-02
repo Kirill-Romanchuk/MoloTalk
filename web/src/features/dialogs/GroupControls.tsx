@@ -6,6 +6,7 @@ import { useAppState, useDialogActions } from "../../app/AppProvider";
 import type { ChatSummary, GroupMember, Profile } from "../../state/store";
 import { newClientId } from "../../sync/clientId";
 import type { GroupCommand } from "../../sync/ports";
+import { Avatar } from "../access/Avatar";
 
 const memberLimit = 100;
 const roleLabels = { owner: "Владелец", admin: "Администратор", member: "Участник" };
@@ -77,7 +78,7 @@ function GroupUserPicker({ excluded, disabled, choose }: {
             choose(user);
             setQuery("");
             setResult(null);
-          }}>Добавить {userLabel(user)}</button>
+          }}><Avatar id={user.avatarAttachmentId} name={user.displayName} />Добавить {userLabel(user)}</button>
         </li>
       ))}</ul>}
     </div>
@@ -204,7 +205,7 @@ export function GroupMembers({ chat }: { chat: ChatSummary }) {
       <summary>Участники ({members.length})</summary>
       <ul aria-label="Участники группы">{members.map((member) => (
         <li key={member.id}>
-          <span>{userLabel(member)} · {roleLabels[member.role]}</span>
+          <span><Avatar id={member.avatarAttachmentId} name={member.displayName} />{userLabel(member)} · {roleLabels[member.role]}</span>
           <div className="group-buttons">{controls(member)}</div>
         </li>
       ))}</ul>

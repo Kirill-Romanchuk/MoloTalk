@@ -4,6 +4,7 @@ export interface ChatSummary {
   kind: "direct" | "group";
   lastMessageId?: string;
   unreadCount?: number;
+  avatarAttachmentId?: string;
   members?: GroupMember[];
 }
 
@@ -11,6 +12,7 @@ export interface GroupMember {
   id: string;
   displayName: string;
   username?: string;
+  avatarAttachmentId?: string;
   role: "owner" | "admin" | "member";
 }
 
@@ -18,6 +20,7 @@ export interface Profile {
   id: string;
   displayName: string;
   username?: string;
+  avatarAttachmentId?: string;
 }
 
 export type ConnectionStatus = "closed" | "connecting" | "open" | "ready";
@@ -38,6 +41,7 @@ export interface ChatMessage {
   clientId: string;
   authorId: string;
   authorName: string;
+  authorAvatarId?: string;
   text?: string;
   revision: number;
   deleted: boolean;

@@ -8,6 +8,7 @@ export type AuthErrorReason =
   | "invalid_input"
   | "invalid_password"
   | "invalid_display_name"
+  | "invalid_avatar"
   | "incorrect_current_password"
   | "same_password"
   | "password_confirmation_mismatch"

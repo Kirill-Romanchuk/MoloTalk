@@ -3,6 +3,8 @@ import { createConnectTransport } from "@connectrpc/connect-web";
 import { createStore, type AppState, type Store } from "../state/store";
 import { createActions, type AppActions } from "../sync/actions";
 import { createAuthSession } from "../sync/authSession";
+import { createAvatarActions, type AvatarActions } from "../sync/avatarActions";
+import { createAvatarApi, type AvatarApi } from "../sync/avatarApi";
 import { createBrowserSession, type SessionEnvironment } from "../sync/browserSession";
 import { createConnectApi } from "../sync/connectApi";
 import { createDialogActions, type DialogActions } from "../sync/dialogActions";
@@ -19,6 +21,7 @@ export interface AppInstance {
   dialogActions: DialogActions;
   messageActions: MessageActions;
   receiptActions: ReceiptActions;
+  avatarActions: AvatarActions;
   start(): void;
   dispose(): void;
 }
@@ -29,6 +32,7 @@ export interface CreateAppOptions {
   groupApi?: GroupApi;
   messageApi?: MessageApi;
   receiptApi?: ReceiptApi;
+  avatarApi?: AvatarApi;
   socket?: SocketPort;
   initial?: Partial<AppState>;
   session?: SessionEnvironment;
@@ -119,8 +123,12 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
       messageActions.reset();
       receipts.reset();
       dialogActions.resetDialogs();
+      avatarActions.reset();
     },
   });
+  const avatarActions = createAvatarActions(
+    options.avatarApi ?? createAvatarApi(transport), session.gatewaySession, session.updateAvatar, environment.now,
+  );
 
   const refreshVisible = () => {
     if (!document.hidden) {
@@ -146,6 +154,7 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
     dialogActions,
     messageActions,
     receiptActions: receipts,
+    avatarActions,
     start() {
       started = true;
       session.start();
@@ -160,6 +169,7 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
       refreshTimer = undefined;
       session.stop();
       receipts.reset();
+      avatarActions.reset();
       messageActions.close();
       dialogActions.resetDialogs();
       realtime.stopRealtime();

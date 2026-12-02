@@ -196,8 +196,8 @@ func mapError(ctx context.Context, logger *slog.Logger, err error) error {
 		return connect.NewError(connect.CodeInvalidArgument, invalid.Error())
 	}
 	switch {
-	case errors.Is(err, auth.ErrAvatarUpdateUnavailable):
-		return connect.NewError(connect.CodeUnimplemented, "avatar update is not supported")
+	case errors.Is(err, auth.ErrAvatarUnavailable):
+		return connect.NewError(connect.CodeFailedPrecondition, "avatar is not available for this profile")
 	case errors.Is(err, auth.ErrUsernameTaken):
 		return connect.NewError(connect.CodeAlreadyExists, "username already exists")
 	case errors.Is(err, auth.ErrEmailTaken):

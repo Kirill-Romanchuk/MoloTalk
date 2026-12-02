@@ -12,28 +12,60 @@ import (
 
 const selectPasswordHash = `SELECT password_hash FROM user_auth WHERE user_id = $1`
 
-func (s *Store) UpdateDisplayName(ctx context.Context, accountID, name string) (auth.Profile, bool, error) {
+func (s *Store) UpdateProfile(ctx context.Context, accountID string, patch auth.ProfilePatch) (auth.Profile, bool, error) {
 	tx, err := s.pool.Begin(ctx)
 	if err != nil {
 		return auth.Profile{}, false, databaseError(ctx, err)
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	// Media takes the same row lock before rechecking references and marking DELETING.
+	if patch.AvatarAttachmentID != nil {
+		var valid bool
+		err := tx.QueryRow(ctx, `SELECT uploader_id = $2 AND purpose = 'AVATAR' AND status = 'READY'
+			FROM attachments WHERE id = $1 FOR UPDATE`, *patch.AvatarAttachmentID, accountID).Scan(&valid)
+		switch {
+		case errors.Is(err, pgx.ErrNoRows):
+			return auth.Profile{}, false, auth.ErrAvatarUnavailable
+		case err != nil:
+			return auth.Profile{}, false, databaseError(ctx, err)
+		case !valid:
+			return auth.Profile{}, false, auth.ErrAvatarUnavailable
+		}
+	}
+
 	profile, err := readProfile(ctx, tx.QueryRow(ctx, selectProfile+` FOR UPDATE`, accountID))
 	if err != nil {
 		return auth.Profile{}, false, err
 	}
-	if profile.DisplayName == name {
+	name, avatar := profile.DisplayName, profile.AvatarAttachmentID
+	if patch.DisplayName != nil {
+		name = *patch.DisplayName
+	}
+	if patch.AvatarAttachmentID != nil {
+		avatar = patch.AvatarAttachmentID
+	} else if patch.ClearAvatar {
+		avatar = nil
+	}
+	if profile.DisplayName == name && sameAvatar(profile.AvatarAttachmentID, avatar) {
 		return profile, false, nil
 	}
-	if _, err := tx.Exec(ctx, `UPDATE users SET display_name = $2 WHERE id = $1`, accountID, name); err != nil {
+	if _, err := tx.Exec(ctx, `UPDATE users SET display_name = $2, avatar_attachment_id = $3 WHERE id = $1`, accountID, name, avatar); err != nil {
 		return auth.Profile{}, false, databaseError(ctx, err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return auth.Profile{}, false, databaseError(ctx, err)
 	}
 	profile.DisplayName = name
+	profile.AvatarAttachmentID = avatar
 	return profile, true, nil
+}
+
+func sameAvatar(a, b *string) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return *a == *b
 }
 
 func (s *Store) PasswordHash(ctx context.Context, accountID string) (string, error) {

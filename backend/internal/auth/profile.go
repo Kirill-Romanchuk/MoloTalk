@@ -7,8 +7,8 @@ import (
 )
 
 var (
-	ErrAvatarUpdateUnavailable = errors.New("auth: avatar update unavailable")
-	ErrInvalidCurrentPassword  = &InvalidInputError{Message: "current_password: incorrect password"}
+	ErrAvatarUnavailable      = errors.New("auth: avatar is not available for this profile")
+	ErrInvalidCurrentPassword = &InvalidInputError{Message: "current_password: incorrect password"}
 )
 
 type ProfilePatch struct {
@@ -24,7 +24,7 @@ type PasswordInput struct {
 }
 
 type ProfileSettingsRepository interface {
-	UpdateDisplayName(ctx context.Context, accountID, name string) (Profile, bool, error)
+	UpdateProfile(ctx context.Context, accountID string, patch ProfilePatch) (Profile, bool, error)
 	PasswordHash(ctx context.Context, accountID string) (string, error)
 	ChangePassword(ctx context.Context, claims Claims, oldHash, newHash string, now func() time.Time) error
 }
@@ -43,14 +43,13 @@ func (m *Module) UpdateProfile(ctx context.Context, claims Claims, patch Profile
 	if patch.AvatarAttachmentID != nil && patch.ClearAvatar {
 		return Profile{}, &InvalidInputError{Message: "avatar_attachment_id and clear_avatar are mutually exclusive"}
 	}
-	if patch.AvatarAttachmentID != nil || patch.ClearAvatar {
-		return Profile{}, ErrAvatarUpdateUnavailable
-	}
-	if patch.DisplayName == nil {
+	if patch.DisplayName == nil && patch.AvatarAttachmentID == nil && !patch.ClearAvatar {
 		return m.GetMe(ctx, claims)
 	}
-	if err := ValidateDisplayName(*patch.DisplayName); err != nil {
-		return Profile{}, err
+	if patch.DisplayName != nil {
+		if err := ValidateDisplayName(*patch.DisplayName); err != nil {
+			return Profile{}, err
+		}
 	}
 
 	var eventID string
@@ -61,7 +60,7 @@ func (m *Module) UpdateProfile(ctx context.Context, claims Claims, patch Profile
 		}
 		eventID = id.String()
 	}
-	profile, changed, err := m.deps.ProfileSettings.UpdateDisplayName(ctx, claims.AccountID, *patch.DisplayName)
+	profile, changed, err := m.deps.ProfileSettings.UpdateProfile(ctx, claims.AccountID, patch)
 	if err != nil {
 		return Profile{}, err
 	}

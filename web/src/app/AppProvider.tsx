@@ -42,3 +42,7 @@ export function useMessageActions() {
 export function useReceiptActions() {
   return useApp().receiptActions;
 }
+
+export function useAvatarActions() {
+  return useApp().avatarActions;
+}

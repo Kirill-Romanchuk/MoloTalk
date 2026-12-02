@@ -6,6 +6,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -100,9 +101,14 @@ func TestConcurrentApplySerializes(t *testing.T) {
 func TestBrokenMigrationRollsBack(t *testing.T) {
 	db := prepare(t)
 	ctx := context.Background()
+	var latest int
+	if err := db.QueryRowContext(ctx, `SELECT max(version_id) FROM goose_db_version`).Scan(&latest); err != nil {
+		t.Fatal(err)
+	}
+	brokenVersion := latest + 1
 
 	broken := fstest.MapFS{
-		"00003_broken.sql": &fstest.MapFile{Data: []byte(`-- +goose Up
+		fmt.Sprintf("%05d_broken.sql", brokenVersion): &fstest.MapFile{Data: []byte(`-- +goose Up
 CREATE TABLE broken_table (id integer);
 INSERT INTO missing_table VALUES (1);
 
@@ -125,11 +131,11 @@ DROP TABLE broken_table;
 	}
 
 	var recorded int
-	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM goose_db_version WHERE version_id = 3`).Scan(&recorded); err != nil {
-		t.Fatalf("count version 3: %v", err)
+	if err := db.QueryRowContext(ctx, `SELECT count(*) FROM goose_db_version WHERE version_id = $1`, brokenVersion).Scan(&recorded); err != nil {
+		t.Fatalf("count broken version: %v", err)
 	}
 	if recorded != 0 {
-		t.Fatalf("version 3 recorded %d times, want 0", recorded)
+		t.Fatalf("broken version recorded %d times, want 0", recorded)
 	}
 
 	var versions int

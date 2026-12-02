@@ -11,7 +11,7 @@ const states = new Set(["created", "running", "paused", "restarting", "removing"
 const health = new Set(["starting", "healthy", "unhealthy"]);
 
 async function ports() {
-  const servers = [net.createServer(), net.createServer()];
+  const servers = [net.createServer(), net.createServer(), net.createServer()];
   try {
     await Promise.all(servers.map((server) => once(server.listen(0, "127.0.0.1"), "listening")));
     console.log(servers.map((server) => server.address().port).join(" "));
@@ -68,7 +68,7 @@ async function reportServices() {
 
 async function reportBrowser(path) {
   const content = await readFile(path, "utf8");
-  const safeLine = /^browser (?:registration|live-delivery|reconnect|logout|scenario|group-setup|group-role|group-membership|group-removal|group-reconnect) (?:ok|failed|skipped) [0-9]+ms$/u;
+  const safeLine = /^browser (?:registration|live-delivery|reconnect|logout|scenario|group-setup|group-role|group-membership|group-removal|group-reconnect|avatar-setup|avatar-upload|avatar-commit-retry|avatar-reconcile|avatar-clear|avatar-visibility) (?:ok|failed|skipped) [0-9]+ms$/u;
   for (const line of content.split(/\r?\n/u)) {
     if (safeLine.test(line)) console.log(line);
   }

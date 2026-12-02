@@ -93,3 +93,30 @@ func proxyRule(method, dial string, paths ...string) string {
 		]}]}]
 	}`, methodJSON, pathJSON, dial)
 }
+
+func TestAvatarProxyAcceptsOnlyScopedRoutesOnItsListener(t *testing.T) {
+	const upload = "/molotalk/avatars/temp/*"
+	const download = "/molotalk/avatars/versions/*"
+	for _, tt := range []struct {
+		name, listen, first string
+		want                string
+	}{
+		{"isolated", ":444", proxyRule("PUT", "minio:9000", upload), ""},
+		{"app listener", ":443", proxyRule("PUT", "minio:9000", upload), "uses wildcard path"},
+		{"broad upload", ":444", proxyRule("PUT", "minio:9000", "/molotalk/*"), "uses wildcard path"},
+		{"wrong method", ":444", proxyRule("GET", "minio:9000", upload), "want PUT only"},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			config := fmt.Sprintf(`{"apps":{"http":{"servers":{
+				"app":{"listen":[":443"],"routes":[{"match":[{"host":["localhost"]}],
+					"handle":[{"handler":"subroute","routes":[%s]}]}]},
+				"s3":{"listen":[%q],"routes":[{"match":[{"host":["localhost"]}],
+					"handle":[{"handler":"subroute","routes":[%s,%s]}]}]}
+			}}}}`, proxyRule("", "gateway:8085", "/ws"), tt.listen, tt.first, proxyRule("GET", "minio:9000", download))
+			err := checkCaddyRoutes([]byte(config), nil)
+			if tt.want == "" && err != nil || tt.want != "" && (err == nil || !strings.Contains(err.Error(), tt.want)) {
+				t.Fatalf("checkCaddyRoutes error = %v, want %q", err, tt.want)
+			}
+		})
+	}
+}

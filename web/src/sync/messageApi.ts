@@ -24,6 +24,7 @@ export function messageFromWire(message: Message): ChatMessage {
     clientId: message.clientMessageId,
     authorId: message.authorId,
     authorName: message.author?.displayName ?? "",
+    authorAvatarId: message.author?.avatarAttachmentId,
     text: message.deletedAt ? undefined : message.text,
     revision: message.revision,
     deleted: message.deletedAt !== undefined,

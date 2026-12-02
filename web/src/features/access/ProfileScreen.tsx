@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState, type FormEvent } from "react";
 
 import { useAppActions, useAppState } from "../../app/AppProvider";
+import { AvatarForm } from "./AvatarForm";
 import { AuthError } from "../../sync/authError";
 import { checkPassword, passwordMessages } from "../../sync/passwordPolicy";
 import type { PasswordChange } from "../../sync/ports";
@@ -182,6 +183,7 @@ export function ProfileScreen() {
       {profile && (
         <div key={profile.id}>
           <p>Вы вошли как <strong>{profile.displayName}</strong>{profile.username && ` (@${profile.username})`}</p>
+          <AvatarForm id={profile.avatarAttachmentId} name={profile.displayName} />
           <h2>Имя</h2>
           <DisplayNameForm displayName={profile.displayName} />
           <h2>Пароль</h2>

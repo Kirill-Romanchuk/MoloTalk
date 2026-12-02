@@ -121,10 +121,11 @@ docker compose --project-directory . --env-file .env.example -f deploy/docker-co
 | Что | Адрес |
 |---|---|
 | Вход приложения (Caddy, HTTPS) | `https://localhost`, порт из `HTTPS_PORT` (по умолчанию `443`) |
-| Прямой S3-доступ к MinIO | `http://127.0.0.1:{MINIO_S3_PORT}` (по умолчанию `9000`) |
+| HTTPS S3 для загрузки и просмотра аватаров | `https://localhost`, порт из `MEDIA_S3_HTTPS_PORT` (по умолчанию `9443`) |
+| Прямой S3-доступ к MinIO для локальной диагностики | `http://127.0.0.1:{MINIO_S3_PORT}` (по умолчанию `9000`) |
 | backend, PostgreSQL, Redis, NATS | только внутри сети Compose, на хост не публикуются |
 
-Оба внешних адреса привязаны к loopback. Если порт `443` занят, например системным `wslrelay`, задайте другой: `HTTPS_PORT=8443`.
+Внешние адреса привязаны к loopback. Если меняете порт входа, задайте соответствующий origin для CORS, например `HTTPS_PORT=8443` и `MEDIA_WEB_ORIGIN=https://localhost:8443`. Для существующего `.env` добавьте отдельные `MEDIA_S3_ACCESS_KEY` и `MEDIA_S3_SECRET_KEY` по примеру `.env.example`. Caddy использует локальную CA для обоих HTTPS-портов.
 
 ### Веб-клиент
 

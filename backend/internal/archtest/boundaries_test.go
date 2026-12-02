@@ -30,6 +30,9 @@ var adapterPackages = []string{
 	"chat/chatrpc",
 	"chat/postgres",
 	"gateway/transport",
+	"media/mediarpc",
+	"media/postgres",
+	"media/s3",
 }
 
 // Инфраструктурные пакеты, которые прикладной и доменный код получает только
@@ -48,6 +51,8 @@ var infrastructurePackages = []string{
 	"net/http",
 	"buf.build/go/protovalidate",
 	"connectrpc.com/connect",
+	"github.com/aws/aws-sdk-go-v2",
+	"github.com/aws/smithy-go",
 	"github.com/golang-jwt/jwt",
 	"github.com/jackc/pgx",
 	"github.com/minio/minio-go",

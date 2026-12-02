@@ -40,8 +40,7 @@ func TestUpdateProfileTransportAndPersistence(t *testing.T) {
 		{"empty", `{"displayName":""}`, owner.AccessToken, "invalid_argument", http.StatusBadRequest},
 		{"spaces", `{"displayName":"   "}`, owner.AccessToken, "invalid_argument", http.StatusBadRequest},
 		{"too long", `{"displayName":"` + strings.Repeat("а", 65) + `"}`, owner.AccessToken, "invalid_argument", http.StatusBadRequest},
-		{"avatar with name", `{"displayName":"Updated","avatarAttachmentId":"` + avatar + `"}`, owner.AccessToken, "unimplemented", http.StatusNotImplemented},
-		{"clear with name", `{"displayName":"Updated","clearAvatar":true}`, owner.AccessToken, "unimplemented", http.StatusNotImplemented},
+		{"missing avatar with name", `{"displayName":"Updated","avatarAttachmentId":"00000000000000000000000999"}`, owner.AccessToken, "failed_precondition", http.StatusBadRequest},
 		{"avatar conflict", `{"avatarAttachmentId":"` + avatar + `","clearAvatar":true}`, owner.AccessToken, "invalid_argument", http.StatusBadRequest},
 		{"omitted", `{}`, owner.AccessToken, "", http.StatusOK},
 		{"unchanged", `{"displayName":"Alice"}`, owner.AccessToken, "", http.StatusOK},
@@ -82,6 +81,23 @@ func TestUpdateProfileTransportAndPersistence(t *testing.T) {
 	}
 	if profile, err := f.store.Profile(t.Context(), other.Profile.ID); err != nil || profile.DisplayName != "Alice" {
 		t.Fatalf("UpdateProfile changed another account: %+v, %v", profile, err)
+	}
+	response, body = transport.post(t, "UpdateProfile", `{"avatarAttachmentId":"`+avatar+`"}`, "profile-foreign-avatar", other.AccessToken)
+	if response.StatusCode != http.StatusBadRequest {
+		t.Fatalf("foreign avatar was not rejected: HTTP %d", response.StatusCode)
+	}
+	assertTransportCode(t, body, "failed_precondition")
+	response, body = transport.post(t, "UpdateProfile", `{"clearAvatar":true}`, "profile-clear", owner.AccessToken)
+	updated.Reset()
+	if err := protojson.Unmarshal(body, &updated); response.StatusCode != http.StatusOK || err != nil ||
+		updated.GetUser().AvatarAttachmentId != nil || updated.GetUser().GetDisplayName() != updatedName {
+		t.Fatalf("clear did not preserve name: HTTP %d, %v", response.StatusCode, err)
+	}
+	response, body = transport.post(t, "UpdateProfile", `{"avatarAttachmentId":"`+avatar+`"}`, "profile-set", owner.AccessToken)
+	updated.Reset()
+	if err := protojson.Unmarshal(body, &updated); response.StatusCode != http.StatusOK || err != nil ||
+		updated.GetUser().GetAvatarAttachmentId() != avatar {
+		t.Fatalf("own READY avatar was not restored: HTTP %d, %v", response.StatusCode, err)
 	}
 }
 
@@ -495,7 +511,8 @@ func TestProfilePublicationOnlyAfterCommittedNameChange(t *testing.T) {
 	var changes []auth.ProfileChange
 	deps.ProfileEvents = profilePublisherFunc(func(ctx context.Context, change auth.ProfileChange) {
 		saved, err := f.store.Profile(ctx, owner.Profile.ID)
-		if err != nil || saved.DisplayName != change.Profile.DisplayName {
+		if err != nil || saved.DisplayName != change.Profile.DisplayName ||
+			(saved.AvatarAttachmentID == nil) != (change.Profile.AvatarAttachmentID == nil) {
 			t.Fatalf("name was not committed when publish started: %v", err)
 		}
 		changes = append(changes, change)
@@ -510,7 +527,11 @@ func TestProfilePublicationOnlyAfterCommittedNameChange(t *testing.T) {
 		*changes[0].Profile.AvatarAttachmentID != avatar || !changes[0].At.Equal(f.clock.Now()) {
 		t.Fatal("expected exactly one publication for the committed profile")
 	}
-	for _, patch := range []auth.ProfilePatch{{}, {DisplayName: &name}} {
+	if _, err := module.UpdateProfile(t.Context(), claimsOf(owner), auth.ProfilePatch{ClearAvatar: true}); err != nil ||
+		len(changes) != 2 || changes[1].Profile.AvatarAttachmentID != nil {
+		t.Fatalf("clear must publish exactly one committed ProfileChanged: %v", err)
+	}
+	for _, patch := range []auth.ProfilePatch{{}, {DisplayName: &name}, {ClearAvatar: true}} {
 		if _, err := module.UpdateProfile(t.Context(), claimsOf(owner), patch); err != nil {
 			t.Fatal(err)
 		}
@@ -520,7 +541,7 @@ func TestProfilePublicationOnlyAfterCommittedNameChange(t *testing.T) {
 	if _, err := module.UpdateProfile(t.Context(), claimsOf(owner), auth.ProfilePatch{DisplayName: &rejected}); err == nil {
 		t.Fatal("name update did not fail at the database")
 	}
-	if len(changes) != 1 {
+	if len(changes) != 2 {
 		t.Fatalf("expected no publication on no-op and rollback, got %d total", len(changes))
 	}
 }

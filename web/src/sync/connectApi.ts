@@ -81,7 +81,7 @@ async function authRequest<T>(request: () => Promise<T>, method?: ProfileMethod)
 
 function readProfile(user?: User) {
   if (!user?.id) throw new AuthError("unavailable");
-  return { id: user.id, displayName: user.displayName, username: user.username };
+  return { id: user.id, displayName: user.displayName, username: user.username, avatarAttachmentId: user.avatarAttachmentId };
 }
 
 function readTokens(tokens?: WireTokens): SessionTokens {
@@ -134,6 +134,16 @@ export function createConnectApi(options: ConnectApiOptions = {}): ApiPort {
         () => client.updateProfile({ displayName }, authorized(accessToken)), "updateProfile",
       );
       return readProfile(response.user);
+    },
+    async updateAvatar(accessToken, attachmentId, signal) {
+      try {
+        const patch = attachmentId === null ? { clearAvatar: true } : { avatarAttachmentId: attachmentId };
+        const response = await client.updateProfile(patch, { ...authorized(accessToken), signal });
+        return readProfile(response.user);
+      } catch (error) {
+        if (ConnectError.from(error).code === Code.FailedPrecondition) throw new AuthError("invalid_avatar");
+        throw mapAuthError(error, "updateProfile");
+      }
     },
     async changePassword(accessToken, { currentPassword, newPassword, newPasswordConfirmation }) {
       await authRequest(() => client.changePassword(

@@ -1,4 +1,5 @@
 import { fromBinary } from "@bufbuild/protobuf";
+import { timestampMs } from "@bufbuild/protobuf/wkt";
 import { expect, test, type Browser, type Page, type WebSocketRoute } from "@playwright/test";
 import { randomBytes } from "node:crypto";
 import { GatewayEnvelopeSchema } from "../../api/src/gen/molotalk/v1/gateway_pb.ts";
@@ -17,11 +18,12 @@ function account(role: string) {
   };
 }
 
-async function localContext(browser: Browser, baseURL: string) {
+async function localContext(browser: Browser, baseURL: string, mediaOrigin?: string) {
   const context = await browser.newContext({ baseURL, ignoreHTTPSErrors: true, serviceWorkers: "block" });
-  await context.route("**/*", (route) => new URL(route.request().url()).origin === baseURL
-    ? route.continue()
-    : route.abort());
+  await context.route("**/*", (route) => {
+    const origin = new URL(route.request().url()).origin;
+    return origin === baseURL || origin === mediaOrigin ? route.continue() : route.abort();
+  });
   return context;
 }
 
@@ -46,7 +48,7 @@ async function logout(page: Page) {
   await expect(page).toHaveURL(/\/login$/u);
 }
 
-async function monitorChat(page: Page) {
+async function monitorChat(page: Page, profileChanged?: (at: number) => boolean) {
   let blocked = false;
   let route: WebSocketRoute | undefined;
   let readyCount = 0;
@@ -68,6 +70,8 @@ async function monitorChat(page: Page) {
           const text = payload.value.event.value.text;
           if (text) delivered.add(text);
         }
+        if (payload.case === "serverEvent" && payload.value.event.case === "profileChanged" &&
+          payload.value.occurredAt && profileChanged?.(timestampMs(payload.value.occurredAt)) === false) return;
       }
       socket.send(data);
     });
@@ -187,6 +191,140 @@ test("authenticated chat live delivery and reconnect", async ({ browser, baseURL
   }
 });
 
+async function imageFile(page: Page, mime: "image/png" | "image/jpeg", color: string) {
+  const image = await page.evaluate(({ mime, color }) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 24;
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("Missing browser canvas");
+    context.fillStyle = color;
+    context.fillRect(0, 0, canvas.width, canvas.height);
+    return canvas.toDataURL(mime).split(",")[1];
+  }, { mime, color });
+  return { name: mime === "image/png" ? "avatar.png" : "avatar.jpg", mimeType: mime, buffer: Buffer.from(image, "base64") };
+}
+
+test("avatar upload, replacement and other-tab reconciliation", async ({ browser, baseURL }) => {
+  test.setTimeout(155_000);
+  const mediaOrigin = process.env.MOLOTALK_E2E_MEDIA_ORIGIN ?? "";
+  if (!baseURL || !/^https:\/\/localhost:[0-9]+$/u.test(mediaOrigin) || mediaOrigin === baseURL) {
+    throw new Error("Missing isolated media HTTPS origin");
+  }
+  const author = account("author");
+  const viewer = account("viewer");
+  const ownerContext = await localContext(browser, baseURL, mediaOrigin);
+  const viewerContext = await localContext(browser, baseURL, mediaOrigin);
+  try {
+    const owner = await ownerContext.newPage();
+    const reader = await viewerContext.newPage();
+    const missed = await viewerContext.newPage();
+    let committedAt = 0;
+    let drop = false;
+    let dropped = 0;
+    let invalidSignature = false;
+    let anonymousPath = "";
+    let blocked = false;
+    const live = await monitorChat(reader, (at) => { committedAt = at; return true; });
+    const delayed = await monitorChat(missed, () => {
+      if (drop) { dropped += 1; return false; }
+      return true;
+    });
+    const region = (page: Page) => page.getByRole("region", { name: "Открытый диалог" });
+    const avatar = (page: Page) => region(page).locator("h2 img.avatar");
+    const input = owner.getByLabel("Изображение аватара");
+    const submit = owner.getByRole("button", { name: "Сохранить аватар" });
+
+    await test.step("avatar-setup", async () => {
+      await owner.goto("/login");
+      await register(owner, author);
+      await reader.goto("/login");
+      await register(reader, viewer);
+      await owner.getByRole("searchbox", { name: "Найти собеседника" }).fill(viewer.username);
+      await owner.getByRole("button", { name: `${viewer.name} (@${viewer.username})` }).click();
+      await expect(owner).toHaveURL(chatPath);
+      const path = new URL(owner.url()).pathname;
+      await Promise.all([reader.goto(path), missed.goto(path)]);
+      await expect.poll(live.readyCount).toBeGreaterThan(0);
+      await expect.poll(delayed.readyCount).toBeGreaterThan(0);
+      await send(owner, "Сообщение для проверки аватара автора");
+      await owner.goto("/profile");
+      const foreign = await ownerContext.request.fetch(mediaOrigin + "/molotalk/avatars/temp/check", {
+        method: "OPTIONS", headers: { Origin: "https://other.example.test", "Access-Control-Request-Method": "PUT" },
+      });
+      expect(foreign.headers()["access-control-allow-origin"]).toBeUndefined();
+      expect((await ownerContext.request.get(mediaOrigin + "/molotalk")).status()).toBe(404);
+    });
+
+    await owner.route(`${mediaOrigin}/**`, async (route) => {
+      const request = route.request();
+      const uri = new URL(request.url());
+      if (request.method() === "GET") anonymousPath = uri.pathname;
+      if (request.method() === "PUT" && !blocked) {
+        blocked = true;
+        const signedContentType = uri.searchParams.get("X-Amz-SignedHeaders")?.split(";").includes("content-type");
+        const wrongType = await route.fetch({ headers: { ...request.headers(), "content-type": "image/jpeg" } });
+        invalidSignature = Boolean(signedContentType && !request.headers().authorization && wrongType.status() === 403);
+        await route.abort();
+        return;
+      }
+      await route.fallback();
+    });
+
+    await test.step("avatar-upload", async () => {
+      await input.setInputFiles(await imageFile(owner, "image/png", "#b22"));
+      await submit.click();
+      await expect(owner.getByRole("alert")).toContainText("Попробуйте ещё раз.");
+      expect(invalidSignature).toBe(true);
+      await submit.click();
+      await expect(owner.getByRole("img", { name: `Аватар ${author.name}` })).toBeVisible();
+      await expect(avatar(reader)).toBeVisible();
+      await expect(avatar(missed)).toBeVisible();
+      await expect(region(reader).locator(".message-meta img.avatar")).toHaveCount(1);
+      await expect.poll(() => anonymousPath !== "").toBe(true);
+      expect((await ownerContext.request.get(mediaOrigin + anonymousPath)).status()).toBe(403);
+    });
+
+    await test.step("avatar-reconcile", async () => {
+      const earlier = await avatar(missed).getAttribute("src");
+      const previousCommit = committedAt;
+      drop = true;
+      await test.step("avatar-commit-retry", async () => {
+        await input.setInputFiles({ ...await imageFile(owner, "image/jpeg", "#26b"), name: "avatar-commit-fault.jpg" });
+        await submit.click();
+        await expect(owner.getByRole("alert")).toContainText("Попробуйте ещё раз.");
+        await expect(avatar(missed)).toHaveAttribute("src", earlier ?? "");
+        expect(committedAt).toBe(previousCommit);
+        const saved = owner.getByRole("status").filter({ hasText: "Аватар сохранён." });
+        await expect.poll(async () => {
+          if (await saved.isVisible()) return true;
+          if (await submit.isEnabled()) await submit.click();
+          return false;
+        }, { intervals: [2_000, 5_000], timeout: 75_000 }).toBe(true);
+      });
+      await expect.poll(() => committedAt).toBeGreaterThan(previousCommit);
+      await expect.poll(() => dropped).toBeGreaterThan(0);
+      await expect(avatar(missed)).not.toHaveAttribute("src", earlier ?? "", { timeout: 58_000 });
+      await expect(avatar(missed)).toBeVisible();
+      await expect.poll(() => avatar(missed).evaluate((image) =>
+        image instanceof HTMLImageElement && image.complete && image.naturalWidth > 0)).toBe(true);
+      const elapsed = Date.now() - committedAt;
+      expect(elapsed).toBeGreaterThanOrEqual(0);
+      expect(elapsed).toBeLessThan(60_000);
+      test.info().annotations.push({ type: "avatar-visibility-ms", description: String(elapsed) });
+      drop = false;
+    });
+
+    await test.step("avatar-clear", async () => {
+      await owner.getByRole("button", { name: "Снять аватар" }).click();
+      await expect(owner.getByRole("status").filter({ hasText: "Аватар снят." })).toBeVisible();
+      await expect(avatar(reader)).toHaveCount(0);
+      await expect(avatar(missed)).toHaveCount(0);
+    });
+  } finally {
+    await Promise.all([ownerContext.close(), viewerContext.close()]);
+  }
+});
+
 test("group roles, membership and reconnect", async ({ browser, baseURL }) => {
   if (!baseURL) throw new Error("Missing isolated Compose endpoint");
   const users = [account("owner"), account("admin"), account("guest")];
@@ -199,7 +337,7 @@ test("group roles, membership and reconnect", async ({ browser, baseURL }) => {
   try {
     const [owner, admin, guest] = await Promise.all(contexts.map((context) => context.newPage()));
     const secondTab = await contexts[1].newPage();
-    const live = await Promise.all([owner, admin, guest, secondTab].map(monitorChat));
+    const live = await Promise.all([owner, admin, guest, secondTab].map((page) => monitorChat(page)));
     const interrupted = live[3];
     let path: string;
 

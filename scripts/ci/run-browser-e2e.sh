@@ -92,9 +92,11 @@ done < .env.example
 unset GATEWAY_TLS_DIR GATEWAY_ALLOWED_ORIGINS COMPOSE_PROFILES
 
 ports=$(node "$tools" ports 2>/dev/null)
-read -r https_port minio_port <<< "$ports"
-[[ "$https_port" =~ ^[0-9]+$ && "$minio_port" =~ ^[0-9]+$ && "$https_port" != "$minio_port" ]]
+read -r https_port minio_port media_port <<< "$ports"
+[[ "$https_port" =~ ^[0-9]+$ && "$minio_port" =~ ^[0-9]+$ && "$media_port" =~ ^[0-9]+$ &&
+  "$https_port" != "$minio_port" && "$https_port" != "$media_port" && "$minio_port" != "$media_port" ]]
 origin="https://localhost:$https_port"
+media_origin="https://localhost:$media_port"
 run_bounded 25s bash -c '
   set -e
   openssl genpkey -algorithm ED25519 -out "$1/auth.pem"
@@ -105,24 +107,32 @@ run_bounded 25s bash -c '
   bash deploy/generate-gateway-certs.sh "$1/gateway-tls"
 ' configure-keys "$run_dir"
 {
-  sed -E '/^(HTTPS_PORT|MINIO_S3_PORT|AUTH_JWT_SIGNING_KEY_PATH|CHAT_JWT_VERIFY_KEY_PATH|CHAT_CURSOR_KEY_PATH|POSTGRES_PASSWORD|MINIO_ROOT_PASSWORD)=/d' .env.example
+  sed -E '/^(HTTPS_PORT|MINIO_S3_PORT|MEDIA_S3_HTTPS_PORT|MEDIA_WEB_ORIGIN|MEDIA_S3_SECRET_KEY|AUTH_JWT_SIGNING_KEY_PATH|CHAT_JWT_VERIFY_KEY_PATH|CHAT_CURSOR_KEY_PATH|POSTGRES_PASSWORD|MINIO_ROOT_PASSWORD)=/d' .env.example
   printf 'HTTPS_PORT=%s\nMINIO_S3_PORT=%s\nGATEWAY_ALLOWED_ORIGINS=%s\n' "$https_port" "$minio_port" "$origin"
+  printf 'MEDIA_S3_HTTPS_PORT=%s\nMEDIA_WEB_ORIGIN=%s\n' "$media_port" "$origin"
   printf 'AUTH_JWT_SIGNING_KEY_PATH=%s/auth.pem\nCHAT_JWT_VERIFY_KEY_PATH=%s/chat.pem\nCHAT_CURSOR_KEY_PATH=%s/chat-cursor.key\nGATEWAY_TLS_DIR=%s/gateway-tls\n' \
     "$run_dir" "$run_dir" "$run_dir" "$run_dir"
   postgres_password=$(openssl rand -hex 24 2>/dev/null) || exit 1
   minio_password=$(openssl rand -hex 24 2>/dev/null) || exit 1
-  printf 'POSTGRES_PASSWORD=%s\nMINIO_ROOT_PASSWORD=%s\n' "$postgres_password" "$minio_password"
-  unset postgres_password minio_password
+  media_password=$(openssl rand -hex 24 2>/dev/null) || exit 1
+  printf 'POSTGRES_PASSWORD=%s\nMINIO_ROOT_PASSWORD=%s\nMEDIA_S3_SECRET_KEY=%s\n' "$postgres_password" "$minio_password" "$media_password"
+  unset postgres_password minio_password media_password
 } >"$run_dir/.env"
 
 project_is_empty
 owns_project=true
 run_bounded 600s "${compose[@]}" up --build --wait --wait-timeout 180
 run_bounded 10s node "$tools" ready "$origin"
+run_bounded 10s "${compose[@]}" exec -T postgres sh -ec '
+  PGPASSWORD="$POSTGRES_PASSWORD" psql --no-psqlrc -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "$1"
+' avatar-commit-fixture "$(cat scripts/ci/avatar-commit-retry.sql)"
 report "stage setup ok $((SECONDS - stage_started))s"
 
 stage=scenario
 stage_started=$SECONDS
 : > "$run_dir/browser-summary.txt"
-run_bounded 180s env -u DEBUG -u PWDEBUG MOLOTALK_E2E_BASE_URL="$origin" \
+run_bounded 240s env -u DEBUG -u PWDEBUG MOLOTALK_E2E_BASE_URL="$origin" MOLOTALK_E2E_MEDIA_ORIGIN="$media_origin" \
   MOLOTALK_E2E_RESULT_DIR="$run_dir/playwright" MOLOTALK_E2E_SUMMARY="$run_dir/browser-summary.txt" npm --workspace web run test:e2e
+run_bounded 10s "${compose[@]}" exec -T postgres sh -ec '
+  PGPASSWORD="$POSTGRES_PASSWORD" psql --no-psqlrc -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" +    -c "SELECT molotalk_e2e.check_avatar_commit_retry()"
+'

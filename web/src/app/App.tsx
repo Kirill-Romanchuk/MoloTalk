@@ -7,6 +7,7 @@ import { ProfileScreen } from "../features/access/ProfileScreen";
 import { Composer } from "../features/composer/Composer";
 import { DialogsScreen, UnreadCount } from "../features/dialogs/DialogsScreen";
 import { GroupMembers } from "../features/dialogs/GroupControls";
+import { Avatar } from "../features/access/Avatar";
 import { Timeline } from "../features/timeline/Timeline";
 import type { SessionNotice } from "../state/store";
 import { useAppActions, useAppState, useDialogActions, useMessageActions } from "./AppProvider";
@@ -90,7 +91,8 @@ function ChatScreen() {
       <section className="chat-content" aria-label="Открытый диалог">
         {selected ? (
           <>
-            <h2>{selected.title} <UnreadCount count={unreadCounts[selected.id] ?? selected.unreadCount} /></h2>
+            <h2>{selected.kind === "direct" && <Avatar id={selected.avatarAttachmentId} name={selected.title} />}
+              {selected.title} <UnreadCount count={unreadCounts[selected.id] ?? selected.unreadCount} /></h2>
             {selected.kind === "group" && <GroupMembers key={selected.id} chat={selected} />}
             <Timeline chatId={selected.id} />
             <Composer chatId={selected.id} />

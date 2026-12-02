@@ -1,6 +1,60 @@
 {
 	admin localhost:2019
 	storage file_system /data
+	log {
+		format filter {
+			wrap json
+			request>uri delete
+		}
+	}
+}
+
+(avatar_proxy) {
+	reverse_proxy minio:9000 {
+		header_down Access-Control-Allow-Origin "{$MEDIA_WEB_ORIGIN:https://localhost}"
+		header_down -Access-Control-Allow-Credentials
+	}
+}
+
+# Separate S3 browser listener. Preserve the signed host, URI and query upstream.
+https://localhost:444 {
+	tls internal
+
+	@avatar_preflight {
+		method OPTIONS
+		path /{$MINIO_BUCKET:molotalk}/avatars/temp/* /{$MINIO_BUCKET:molotalk}/avatars/versions/*
+		header Origin {$MEDIA_WEB_ORIGIN:https://localhost}
+	}
+	handle @avatar_preflight {
+		header Access-Control-Allow-Origin "{$MEDIA_WEB_ORIGIN:https://localhost}"
+		header Access-Control-Allow-Methods "PUT, GET"
+		header Access-Control-Allow-Headers "Content-Type"
+		header Vary "Origin"
+		respond 204
+	}
+
+	@avatar_put {
+		method PUT
+		path /{$MINIO_BUCKET:molotalk}/avatars/temp/*
+	}
+	handle @avatar_put {
+		request_body {
+			max_size 5242880
+		}
+		import avatar_proxy
+	}
+
+	@avatar_get {
+		method GET
+		path /{$MINIO_BUCKET:molotalk}/avatars/versions/*
+	}
+	handle @avatar_get {
+		import avatar_proxy
+	}
+
+	handle {
+		respond 404
+	}
 }
 
 https://localhost {
