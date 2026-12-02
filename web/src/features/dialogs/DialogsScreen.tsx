@@ -2,6 +2,7 @@ import { useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { useAppActions, useAppState, useDialogActions } from "../../app/AppProvider";
+import { CreateGroup } from "./GroupControls";
 
 export function DialogsScreen() {
   const { chats, selectedChatId, dialogList, dialogSearch, directChatStatus, dialogVersion, unreadCounts } = useAppState();
@@ -26,6 +27,7 @@ export function DialogsScreen() {
       <h2>Диалоги</h2>
       {signedOut ? <p role="status">Войдите, чтобы увидеть диалоги.</p> : (
         <>
+          <CreateGroup />
           <label className="dialog-search">
             Найти собеседника
             <input

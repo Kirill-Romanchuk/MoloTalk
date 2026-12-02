@@ -1,9 +1,9 @@
 import { Code, ConnectError } from "@connectrpc/connect";
 
 import type { ChatSummary, DialogRequestStatus, Store } from "../state/store";
-import type { DialogApi } from "./ports";
+import type { DialogApi, GroupApi, GroupCommand } from "./ports";
 
-export function createDialogActions(store: Store, api: DialogApi) {
+export function createDialogActions(store: Store, api: DialogApi, groups?: GroupApi, onAccessLost?: (chatId: string) => void) {
   let session = 0;
   let listRequest = 0;
   let cardRequest = 0;
@@ -15,6 +15,15 @@ export function createDialogActions(store: Store, api: DialogApi) {
   let pendingList: Promise<void> | undefined;
   let pendingCard: Promise<void> | undefined;
   let pendingSearch: Promise<void> | undefined;
+
+  function removeChat(chatId: string) {
+    deniedInList.add(chatId);
+    onAccessLost?.(chatId);
+    store.update((state) => ({
+      chats: state.chats.filter(({ id }) => id !== chatId),
+      ...(activeChatId === chatId ? { dialogCard: { status: "not_found" as const, chat: null } } : {}),
+    }));
+  }
 
   function clearDialogs(status: "idle" | "unauthenticated") {
     session += 1;
@@ -107,17 +116,17 @@ export function createDialogActions(store: Store, api: DialogApi) {
     }
     try {
       const chat = await api.getChat(chatId);
-      if (request === cardRequest) store.update({ dialogCard: { status: "ready", chat } });
+      if (request === cardRequest) {
+        deniedInList.delete(chatId);
+        store.update({ dialogCard: { status: "ready", chat } });
+      }
     } catch (error) {
       if (request !== cardRequest) return;
       const code = ConnectError.from(error).code;
       if (background && code !== Code.Unauthenticated && code !== Code.NotFound && code !== Code.PermissionDenied) return;
       const status = code === Code.PermissionDenied ? "not_found" : errorStatus(error);
-      if (status === "not_found") deniedInList.add(chatId);
-      store.update((state) => ({
-        dialogCard: { status, chat: null },
-        ...(status === "not_found" ? { chats: state.chats.filter(({ id }) => id !== chatId) } : {}),
-      }));
+      if (status === "not_found") removeChat(chatId);
+      else store.update({ dialogCard: { status, chat: null } });
     }
   }
 
@@ -176,6 +185,44 @@ export function createDialogActions(store: Store, api: DialogApi) {
     resetDialogs() { clearDialogs("idle"); },
     loadDialogs,
     refreshDialogs,
+    suspendMembership(chatId: string) {
+      if (activeChatId !== chatId) {
+        if (store.getState().drafts[chatId]) onAccessLost?.(chatId);
+        return;
+      }
+      cardRequest += 1;
+      pendingCard = undefined;
+      store.update({ dialogCard: { status: "loading", chat: null } });
+    },
+    async findGroupUsers(query: string) {
+      return api.searchUsers(query);
+    },
+    async createGroup(name: string, ids: string[], key: string) {
+      if (!groups) throw new ConnectError("groups unavailable", Code.Unimplemented);
+      const requestSession = session;
+      const chat = await groups.createGroup(name, ids, key);
+      if (requestSession !== session) return null;
+      store.update((state) => ({
+        chats: [chat, ...state.chats.filter(({ id }) => id !== chat.id)],
+      }));
+      void loadDialogs();
+      return chat.id;
+    },
+    async changeGroup(chatId: string, command: GroupCommand) {
+      if (!groups) throw new ConnectError("groups unavailable", Code.Unimplemented);
+      const requestSession = session;
+      await groups.changeGroup(chatId, command);
+      if (requestSession !== session) return false;
+      if (command.kind === "leave") {
+        if (activeChatId === chatId) {
+          cardRequest += 1;
+          pendingCard = undefined;
+        }
+        removeChat(chatId);
+      }
+      await refreshDialogs();
+      return requestSession === session && activeChatId === chatId;
+    },
     observeDialogs() {
       observedLists += 1;
       return () => {

@@ -2,6 +2,7 @@ import type { ServerEvent } from "@api/molotalk/v1/gateway_pb";
 import { Code, ConnectError } from "@connectrpc/connect";
 
 import { emptyHistory, type ChatMessage, type MessageDraft, type Store } from "../state/store";
+import { newClientId } from "./clientId";
 import { messageFromWire } from "./messageApi";
 import type { MessageApi, MessagePage, MessageQuery } from "./ports";
 
@@ -11,21 +12,6 @@ export function validText(text: string): boolean {
 
 export function validEditText(text: string): boolean {
   return !text.includes("\0") && [...text].length <= 4096;
-}
-
-function clientMessageId(): string {
-  const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-  let entropy = 0n;
-  for (const byte of crypto.getRandomValues(new Uint8Array(10))) {
-    entropy = (entropy << 8n) | BigInt(byte);
-  }
-  let value = BigInt(Date.now()) << 80n | entropy;
-  let id = "";
-  for (let index = 0; index < 26; index += 1) {
-    id = alphabet[Number(value & 31n)] + id;
-    value >>= 5n;
-  }
-  return id;
 }
 
 function put(messages: Map<string, ChatMessage>, item: ChatMessage) {
@@ -78,7 +64,7 @@ function accessDenied(error: unknown) {
 }
 
 export function createMessageActions(
-  store: Store, api: MessageApi, newId = clientMessageId, observe?: (items: ChatMessage[], summariesOnly?: boolean) => void,
+  store: Store, api: MessageApi, newId = newClientId, observe?: (items: ChatMessage[], summariesOnly?: boolean) => void,
 ) {
   let current: Window | undefined;
   let session = 0;
@@ -215,6 +201,16 @@ export function createMessageActions(
       return () => { if (current === window) close(); };
     },
     close,
+    discard(chatId: string) {
+      if (current?.id === chatId) close();
+      store.update((state) => {
+        const drafts = { ...state.drafts };
+        const messages = { ...state.messages };
+        delete drafts[chatId];
+        delete messages[chatId];
+        return { drafts, messages };
+      });
+    },
     refresh() { return read(); },
     loadEarlier() { return read(true); },
     reset() {
@@ -276,14 +272,15 @@ export function createMessageActions(
       const version = session;
       const key = draft.pending?.id ?? newId();
       replaceDraft(id, { text: draft.text, pending: { id: key, status: "sending" } });
+      const currentAttempt = () => session === version && store.getState().drafts[id]?.pending?.id === key;
       try {
         const message = await api.send(id, key, draft.text);
-        if (session !== version) return;
+        if (!currentAttempt()) return;
         replaceDraft(id, emptyDraft);
         observe?.([message]);
         putInWindow(message);
       } catch {
-        if (session === version) {
+        if (currentAttempt()) {
           replaceDraft(id, { text: draft.text, pending: { id: key, status: "failed" } });
         }
       }

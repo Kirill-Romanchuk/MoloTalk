@@ -4,6 +4,14 @@ export interface ChatSummary {
   kind: "direct" | "group";
   lastMessageId?: string;
   unreadCount?: number;
+  members?: GroupMember[];
+}
+
+export interface GroupMember {
+  id: string;
+  displayName: string;
+  username?: string;
+  role: "owner" | "admin" | "member";
 }
 
 export interface Profile {
@@ -89,12 +97,15 @@ export interface Store {
 // Изменяемые вложенные сущности копируются: переданный набор данных не должен
 // становиться общим для двух экземпляров приложения.
 function cloneState(state: AppState): AppState {
+  function cloneChat(chat: ChatSummary): ChatSummary {
+    return chat.members ? { ...chat, members: chat.members.map((member) => ({ ...member })) } : { ...chat };
+  }
   return {
     ...state,
     profile: state.profile ? { ...state.profile } : null,
-    chats: state.chats.map((chat) => ({ ...chat })),
+    chats: state.chats.map(cloneChat),
     dialogList: { ...state.dialogList },
-    dialogCard: { ...state.dialogCard, chat: state.dialogCard.chat ? { ...state.dialogCard.chat } : null },
+    dialogCard: { ...state.dialogCard, chat: state.dialogCard.chat ? cloneChat(state.dialogCard.chat) : null },
     dialogSearch: { ...state.dialogSearch, users: state.dialogSearch.users.map((user) => ({ ...user })) },
     history: { ...state.history, items: state.history.items.map((item) => ({ ...item })) },
     receiptSummaries: { ...state.receiptSummaries },

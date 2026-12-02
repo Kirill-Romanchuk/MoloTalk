@@ -186,3 +186,95 @@ test("authenticated chat live delivery and reconnect", async ({ browser, baseURL
     await Promise.all([senderContext.close(), recipientContext.close()]);
   }
 });
+
+test("group roles, membership and reconnect", async ({ browser, baseURL }) => {
+  if (!baseURL) throw new Error("Missing isolated Compose endpoint");
+  const users = [account("owner"), account("admin"), account("guest")];
+  const contexts = await Promise.all(users.map(() => localContext(browser, baseURL)));
+  const title = "Тестовая группа";
+  const members = (page: Page) => page.getByRole("list", { name: "Участники группы" });
+  const entry = (page: Page, name: string) => members(page).getByRole("listitem").filter({ hasText: name });
+  const groupInput = (page: Page) => page.getByRole("searchbox", { name: "Найти участника" });
+
+  try {
+    const [owner, admin, guest] = await Promise.all(contexts.map((context) => context.newPage()));
+    const secondTab = await contexts[1].newPage();
+    const live = await Promise.all([owner, admin, guest, secondTab].map(monitorChat));
+    const interrupted = live[3];
+    let path: string;
+
+    await test.step("group-setup", async () => {
+      await Promise.all([owner, admin, guest].map(async (page, index) => {
+        await page.goto("/login");
+        await register(page, users[index]);
+        await expect.poll(live[index].readyCount).toBeGreaterThan(0);
+      }));
+      await owner.getByRole("button", { name: "Новая группа" }).click();
+      await owner.getByRole("textbox", { name: "Название группы" }).fill(title);
+      await groupInput(owner).fill("@" + users[1].username);
+      await owner.getByRole("button", { name: `Добавить admin (@${users[1].username})` }).click();
+      await owner.getByRole("button", { name: "Создать группу" }).click();
+      await expect(owner).toHaveURL(chatPath);
+      path = new URL(owner.url()).pathname;
+      await admin.getByRole("link", { name: title }).click();
+      await secondTab.goto(path);
+      await expect.poll(interrupted.readyCount).toBeGreaterThan(0);
+      await Promise.all([owner, admin, secondTab].map(async (page) => {
+        await page.getByText("Участники (2)", { exact: true }).click();
+        await expect(entry(page, "admin")).toContainText("Участник");
+      }));
+      await expect(groupInput(admin)).toHaveCount(0);
+    });
+
+    const grant = entry(owner, "admin").getByRole("button", { name: "Назначить администратором" });
+    await expect(grant).toBeEnabled();
+    await test.step("group-role", async () => {
+      await grant.click();
+      await Promise.all([owner, admin, secondTab].map((page) =>
+        expect(entry(page, "admin")).toContainText("Администратор")));
+    });
+    await expect(entry(admin, "owner").getByRole("button", { name: "Исключить" })).toHaveCount(0);
+    await groupInput(admin).fill("@" + users[2].username);
+    const invite = admin.getByRole("button", { name: `Добавить guest (@${users[2].username})` });
+    await expect(invite).toBeEnabled();
+    await test.step("group-membership", async () => {
+      await invite.click();
+      await Promise.all([
+        ...[owner, admin, secondTab].map((page) => expect(entry(page, "guest")).toBeVisible()),
+        expect(guest.getByRole("link", { name: title })).toBeVisible(),
+      ]);
+    });
+
+    await guest.getByRole("link", { name: title }).click();
+    await send(owner, "Групповая история");
+    await expect(message(guest, "Групповая история")).toHaveCount(1);
+    await expect(message(secondTab, "Групповая история")).toHaveCount(1);
+    await test.step("group-reconnect", async () => {
+      const previousReady = interrupted.readyCount();
+      await interrupted.disconnect();
+      await test.step("group-removal", async () => {
+        await entry(admin, "guest").getByRole("button", { name: "Исключить" }).click();
+        await Promise.all([
+          expect(guest.getByRole("status").filter({ hasText: "Диалог недоступен." })).toBeVisible(),
+          expect(guest.getByRole("link", { name: title })).toHaveCount(0),
+          expect(message(guest, "Групповая история")).toHaveCount(0),
+          expect(entry(owner, "guest")).toHaveCount(0),
+          expect(entry(admin, "guest")).toHaveCount(0),
+        ]);
+      });
+      await expect(entry(secondTab, "guest")).toHaveCount(1);
+      interrupted.reconnect();
+      await expect.poll(interrupted.readyCount, { timeout: 25_000 }).toBeGreaterThan(previousReady);
+      await expect(entry(secondTab, "guest")).toHaveCount(0);
+
+      await owner.getByRole("button", { name: "Покинуть группу" }).click();
+      await expect(owner).toHaveURL(/\/chats$/u);
+      await expect(entry(admin, "admin")).toContainText("Владелец");
+      await admin.reload();
+      await expect(admin).toHaveURL(new URL(path!, baseURL).href);
+      await expect(message(admin, "Групповая история")).toHaveCount(1);
+    });
+  } finally {
+    await Promise.all(contexts.map((context) => context.close()));
+  }
+});

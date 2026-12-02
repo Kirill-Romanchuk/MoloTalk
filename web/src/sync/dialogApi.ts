@@ -1,18 +1,18 @@
 import { Code, ConnectError, createClient, type Transport } from "@connectrpc/connect";
 import { createConnectTransport } from "@connectrpc/connect-web";
 import { AuthService } from "@api/molotalk/v1/auth_pb";
-import { ChatService } from "@api/molotalk/v1/chat_pb";
-import { ChatKind, type Chat } from "@api/molotalk/v1/types_pb";
+import { ChatService, GroupMemberRole } from "@api/molotalk/v1/chat_pb";
+import { ChatKind, MemberRole, type Chat } from "@api/molotalk/v1/types_pb";
 
-import type { ChatSummary } from "../state/store";
-import type { DialogApi, DialogSession } from "./ports";
+import type { ChatSummary, GroupMember } from "../state/store";
+import type { DialogApi, DialogSession, GroupApi } from "./ports";
 
 interface DialogApiOptions {
   transport?: Transport;
   session(): DialogSession | null | Promise<DialogSession | null>;
 }
 
-export function createDialogApi({ transport, session }: DialogApiOptions): DialogApi {
+export function createDialogApi({ transport, session }: DialogApiOptions): DialogApi & GroupApi {
   const connect = transport ?? createConnectTransport({ baseUrl: window.location.origin });
   const auth = createClient(AuthService, connect);
   const chat = createClient(ChatService, connect);
@@ -50,6 +50,29 @@ export function createDialogApi({ transport, session }: DialogApiOptions): Dialo
       const response = await chat.createDirectChat({ peerUserId }, options);
       return summary(response.chat, userId);
     },
+    async createGroup(name, memberIds, clientRequestId) {
+      const { userId, options } = await authenticated();
+      const response = await chat.createGroupChat({ name, memberIds, clientRequestId }, options);
+      return summary(response.chat, userId);
+    },
+    async changeGroup(chatId, command) {
+      const { options } = await authenticated();
+      switch (command.kind) {
+        case "add":
+          await chat.addGroupMember({ chatId, userId: command.userId }, options);
+          break;
+        case "remove":
+          await chat.removeGroupMember({ chatId, userId: command.userId }, options);
+          break;
+        case "role":
+          await chat.setGroupMemberRole({ chatId, userId: command.userId,
+            role: command.role === "admin" ? GroupMemberRole.ADMIN : GroupMemberRole.MEMBER }, options);
+          break;
+        case "leave":
+          await chat.leaveGroup({ chatId }, options);
+          break;
+      }
+    },
   };
 }
 
@@ -62,5 +85,12 @@ function summary(chat: Chat | undefined, userId: string): ChatSummary {
   const title = kind === "group"
     ? (chat.name ?? "Групповой диалог")
     : (chat.members.find(({ user }) => user && user.id !== userId)?.user?.displayName ?? "Личный диалог");
-  return { id: chat.id, title, kind, lastMessageId: chat.lastMessageId, unreadCount: chat.unreadCount };
+  const result: ChatSummary = { id: chat.id, title, kind, lastMessageId: chat.lastMessageId, unreadCount: chat.unreadCount };
+  if (kind === "group") {
+    result.members = chat.members.flatMap(({ user, role }): GroupMember[] => user ? [{
+      id: user.id, displayName: user.displayName, username: user.username,
+      role: role === MemberRole.OWNER ? "owner" : role === MemberRole.ADMIN ? "admin" : "member",
+    }] : []);
+  }
+  return result;
 }

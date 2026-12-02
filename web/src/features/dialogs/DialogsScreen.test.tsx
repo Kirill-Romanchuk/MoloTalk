@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { AppProvider } from "../../app/AppProvider";
 import { createApp } from "../../app/createApp";
 import type { ChatSummary } from "../../state/store";
-import type { DialogApi, SocketPort } from "../../sync/ports";
+import type { DialogApi, GroupApi, SocketPort } from "../../sync/ports";
 import { authApi, ready, sharedSession } from "../../sync/test/authFixtures";
 import { DialogsScreen } from "./DialogsScreen";
 
@@ -17,8 +17,8 @@ function CurrentPath() {
   return <output aria-label="Текущий адрес">{useLocation().pathname}</output>;
 }
 
-function renderWith(dialogApi: DialogApi) {
-  const app = createApp({ api, socket, dialogApi, session: sharedSession(ready()).tab() });
+function renderWith(dialogApi: DialogApi, groupApi?: GroupApi) {
+  const app = createApp({ api, socket, dialogApi, groupApi, session: sharedSession(ready()).tab() });
   const selectChat = vi.spyOn(app.actions, "selectChat");
   render(
     <AppProvider app={app}>
@@ -96,5 +96,26 @@ describe("DialogsScreen", () => {
     expect(listChats).toHaveBeenLastCalledWith("opaque");
     expect(screen.getAllByRole("link", { name: "Bob" })).toHaveLength(1);
     expect(screen.queryByRole("button", { name: "Загрузить ещё" })).toBeNull();
+  });
+
+  it("reuses the creation key and selected participants after a failed group request", async () => {
+    const group: ChatSummary = { id: "group", title: "Команда", kind: "group", members: [] };
+    const createGroup = vi.fn<GroupApi["createGroup"]>().mockRejectedValueOnce(new Error("offline")).mockResolvedValue(group);
+    const peer = { id: "bob", displayName: "Bob", username: "bobby" };
+    renderWith(fakeApi({ searchUsers: async () => [peer] }), { createGroup, changeGroup: vi.fn() });
+    fireEvent.click(screen.getByRole("button", { name: "Новая группа" }));
+    const submit = screen.getByRole("button", { name: "Создать группу" });
+    expect((submit as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.change(screen.getByRole("textbox", { name: "Название группы" }), { target: { value: "Команда" } });
+    fireEvent.change(screen.getByRole("searchbox", { name: "Найти участника" }), { target: { value: "@bobby" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Добавить Bob (@bobby)" }));
+    fireEvent.click(submit);
+    expect((await screen.findByRole("alert")).textContent).toContain("Попробуйте ещё раз.");
+    fireEvent.click(submit);
+    await waitFor(() => expect(screen.getByLabelText("Текущий адрес").textContent).toBe("/chats/group"));
+    expect(createGroup.mock.calls).toEqual([
+      ["Команда", [peer.id], expect.stringMatching(/^[0-7][0-9A-HJKMNP-TV-Z]{25}$/u)],
+      createGroup.mock.calls[0],
+    ]);
   });
 });

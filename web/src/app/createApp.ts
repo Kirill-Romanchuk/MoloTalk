@@ -11,7 +11,7 @@ import { createGatewaySocket } from "../sync/gatewaySocket";
 import { createMessageActions, type MessageActions } from "../sync/messageActions";
 import { createMessageApi, messageFromWire } from "../sync/messageApi";
 import { createReceiptActions, type ReceiptActions } from "../sync/receiptActions";
-import type { ApiPort, DialogApi, DialogSession, GatewaySession, MessageApi, ReceiptApi, SocketPort } from "../sync/ports";
+import type { ApiPort, DialogApi, DialogSession, GatewaySession, GroupApi, MessageApi, ReceiptApi, SocketPort } from "../sync/ports";
 
 export interface AppInstance {
   store: Store;
@@ -26,6 +26,7 @@ export interface AppInstance {
 export interface CreateAppOptions {
   api?: ApiPort;
   dialogApi?: DialogApi;
+  groupApi?: GroupApi;
   messageApi?: MessageApi;
   receiptApi?: ReceiptApi;
   socket?: SocketPort;
@@ -41,16 +42,17 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
   const api = options.api ?? createConnectApi({ transport });
   const socket = options.socket ?? createGatewaySocket();
   const environment = options.session ?? createBrowserSession();
-  const dialogApi = options.dialogApi ?? createDialogApi({
+  const connectDialogs = createDialogApi({
     transport,
     session: (): Promise<DialogSession | null> => session.dialogSession(),
   });
-  const dialogActions = createDialogActions(store, dialogApi);
   const chatApi = createMessageApi(
     transport, (): Promise<DialogSession | null> => session.dialogSession(),
   );
   const receipts = createReceiptActions(store, options.receiptApi ?? chatApi);
   const messageActions = createMessageActions(store, options.messageApi ?? chatApi, undefined, receipts.observe);
+  const dialogActions = createDialogActions(store, options.dialogApi ?? connectDialogs,
+    options.groupApi ?? connectDialogs, messageActions.discard);
   let started = false;
   let observedProfile: object | undefined;
   let refresh = { pending: false, history: false, own: false, running: false };
@@ -85,10 +87,15 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
     session: (rejectedAccess): Promise<GatewaySession | null> => session.gatewaySession(rejectedAccess),
     revoke: (id): Promise<void> => session.revokeGatewaySession(id),
     event(event) {
-      messageActions.event(event);
+      const change = event.event;
+      if (change.case === "membershipChanged" && change.value.userId === store.getState().profile?.id) {
+        dialogActions.suspendMembership(change.value.chatId);
+      } else {
+        messageActions.event(event);
+      }
       receipts.event(event);
-      if (event.event.case === "profileChanged") {
-        reconcileProfiles(true, event.event.value.id === store.getState().profile?.id);
+      if (change.case === "profileChanged") {
+        reconcileProfiles(true, change.value.id === store.getState().profile?.id);
       }
     },
     ready: receipts.ready,

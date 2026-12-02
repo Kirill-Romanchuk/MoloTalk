@@ -118,4 +118,28 @@ describe("dialog actions", () => {
     expect(store.getState().dialogCard.chat).toBeNull();
     expect(store.getState().selectedChatId).toBeNull();
   });
+
+  it("suspends the card, drops an older response and removes a group after access is revoked", async () => {
+    const group: ChatSummary = { id: "group", title: "Test group", kind: "group", members: [] };
+    const old = deferred<ChatSummary>();
+    const getChat = vi.fn<DialogApi["getChat"]>().mockResolvedValueOnce(group).mockReturnValueOnce(old.promise)
+      .mockRejectedValueOnce(new ConnectError("restricted", Code.NotFound));
+    const listChats = vi.fn<DialogApi["listChats"]>().mockResolvedValueOnce({ chats: [group] })
+      .mockResolvedValue({ chats: [] });
+    const discard = vi.fn();
+    const store = createStore();
+    const actions = createDialogActions(store, api({ listChats, getChat }), undefined, discard);
+    const unobserve = actions.observeDialogs();
+    await actions.loadDialogs();
+    await actions.loadDialog(group.id);
+    const pending = actions.loadDialog(group.id);
+    actions.suspendMembership(group.id);
+    expect(store.getState().dialogCard).toEqual({ status: "loading", chat: null });
+    await actions.refreshDialogs();
+    old.resolve(group);
+    await pending;
+    expect(store.getState()).toMatchObject({ chats: [], dialogCard: { status: "not_found", chat: null } });
+    expect(discard).toHaveBeenCalledExactlyOnceWith(group.id);
+    unobserve();
+  });
 });

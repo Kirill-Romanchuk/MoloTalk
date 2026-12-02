@@ -182,7 +182,7 @@ const dialogRowsQuery = `
 		LIMIT $5
 	)
 	SELECT c.id::text, c.kind, c.name, c.owner_id::text, c.closed_at, c.activity_at, c.message_id::text, state.unread,
-	       u.id::text, u.display_name, u.avatar_attachment_id::text, m.joined_at,
+	       u.id::text, u.display_name, u.username, u.avatar_attachment_id::text, m.joined_at,
 	       CASE WHEN c.owner_id = u.id THEN 'OWNER' ELSE m.role END
 	FROM page c
 	` + readStateJoin + `
@@ -214,7 +214,7 @@ func readDialogs(
 		var dialog chat.Dialog
 		var member chat.Member
 		if err := rows.Scan(&dialog.ID, &dialog.Kind, &dialog.Name, &dialog.OwnerID, &dialog.ClosedAt,
-			&dialog.ActivityAt, &dialog.LastMessageID, &dialog.UnreadCount, &member.ID, &member.DisplayName,
+			&dialog.ActivityAt, &dialog.LastMessageID, &dialog.UnreadCount, &member.ID, &member.DisplayName, &member.Username,
 			&member.AvatarAttachmentID, &member.JoinedAt, &member.Role); err != nil {
 			return nil, storageError(ctx)
 		}

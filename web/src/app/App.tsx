@@ -6,6 +6,7 @@ import { NotFoundScreen } from "../features/access/NotFoundScreen";
 import { ProfileScreen } from "../features/access/ProfileScreen";
 import { Composer } from "../features/composer/Composer";
 import { DialogsScreen, UnreadCount } from "../features/dialogs/DialogsScreen";
+import { GroupMembers } from "../features/dialogs/GroupControls";
 import { Timeline } from "../features/timeline/Timeline";
 import type { SessionNotice } from "../state/store";
 import { useAppActions, useAppState, useDialogActions, useMessageActions } from "./AppProvider";
@@ -71,6 +72,7 @@ function ChatScreen() {
   const messageActions = useMessageActions();
   const { dialogCard, dialogVersion, unreadCounts } = useAppState();
   const selected = dialogCard.chat?.id === chatId ? dialogCard.chat : null;
+  const selectedId = selected?.id;
 
   useEffect(() => {
     if (!chatId) return;
@@ -79,8 +81,8 @@ function ChatScreen() {
   }, [chatId, dialogActions, dialogVersion]);
 
   useEffect(() => {
-    if (chatId) return messageActions.open(chatId);
-  }, [chatId, messageActions, dialogVersion]);
+    if (selectedId) return messageActions.open(selectedId);
+  }, [selectedId, messageActions, dialogVersion]);
 
   return (
     <div className="chat-screen">
@@ -89,6 +91,7 @@ function ChatScreen() {
         {selected ? (
           <>
             <h2>{selected.title} <UnreadCount count={unreadCounts[selected.id] ?? selected.unreadCount} /></h2>
+            {selected.kind === "group" && <GroupMembers key={selected.id} chat={selected} />}
             <Timeline chatId={selected.id} />
             <Composer chatId={selected.id} />
           </>

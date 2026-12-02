@@ -14,15 +14,9 @@ import (
 
 type chats struct{ err error }
 
-func (f chats) GetMembers(context.Context, string) ([]chat.Member, error) {
-	return nil, f.err
+func (f chats) CreateGroup(context.Context, chat.GroupCreation) (chat.Dialog, bool, error) {
+	return chat.Dialog{}, false, f.err
 }
-
-func (f chats) LockGroup(context.Context, string) error { return f.err }
-
-func (f chats) AddMember(context.Context, string, string) error { return f.err }
-
-func (f chats) ChangeOwner(context.Context, string, string) error { return f.err }
 
 type messages struct{ err error }
 
@@ -54,15 +48,12 @@ func (f receipts) GetReadStates(context.Context, string) ([]chat.ReadState, erro
 
 type unitOfWork struct{ err error }
 
-func (f unitOfWork) WithinTransaction(ctx context.Context, fn func(context.Context) error) error {
-	if f.err != nil {
-		return f.err
-	}
-	return fn(ctx)
+func (f unitOfWork) WithinGroup(context.Context, string, func(chat.GroupTransaction, chat.GroupState) error) error {
+	return f.err
 }
 
 var (
-	_ chat.ChatRepository    = chats{}
+	_ chat.GroupRepository   = chats{}
 	_ chat.MessageRepository = messages{}
 	_ chat.ReceiptRepository = receipts{}
 	_ chat.GroupUnitOfWork   = unitOfWork{}
@@ -73,7 +64,7 @@ func TestChatPortsSeparateCompositionAndTransaction(t *testing.T) {
 
 	sentinel := errors.New("chat storage unavailable")
 	module := chat.New(chat.Deps{
-		Chats:      chats{err: sentinel},
+		Groups:     chats{err: sentinel},
 		Messages:   messages{err: sentinel},
 		Receipts:   receipts{err: sentinel},
 		UnitOfWork: unitOfWork{err: sentinel},
@@ -87,14 +78,14 @@ func TestChatPortsSeparateCompositionAndTransaction(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	var repository chat.ChatRepository = chats{err: sentinel}
-	if _, err := repository.GetMembers(ctx, "chat"); !errors.Is(err, sentinel) {
-		t.Errorf("GetMembers error = %v, want the port failure", err)
+	var repository chat.GroupRepository = chats{err: sentinel}
+	if _, _, err := repository.CreateGroup(ctx, chat.GroupCreation{}); !errors.Is(err, sentinel) {
+		t.Errorf("CreateGroup error = %v, want the port failure", err)
 	}
 
 	var transaction chat.GroupUnitOfWork = unitOfWork{err: sentinel}
-	if err := transaction.WithinTransaction(ctx, func(context.Context) error { return nil }); !errors.Is(err, sentinel) {
-		t.Errorf("WithinTransaction error = %v, want the port failure", err)
+	if err := transaction.WithinGroup(ctx, "chat", func(chat.GroupTransaction, chat.GroupState) error { return nil }); !errors.Is(err, sentinel) {
+		t.Errorf("WithinGroup error = %v, want the port failure", err)
 	}
 }
 

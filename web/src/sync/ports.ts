@@ -61,6 +61,16 @@ export interface DialogApi {
   createDirectChat(peerId: string): Promise<ChatSummary>;
 }
 
+export type GroupCommand =
+  | { kind: "add" | "remove"; userId: string }
+  | { kind: "role"; userId: string; role: "admin" | "member" }
+  | { kind: "leave" };
+
+export interface GroupApi {
+  createGroup(name: string, memberIds: string[], clientRequestId: string): Promise<ChatSummary>;
+  changeGroup(chatId: string, command: GroupCommand): Promise<void>;
+}
+
 export type MessageQuery =
   | { kind: "latest" }
   | { kind: "before"; to: string }

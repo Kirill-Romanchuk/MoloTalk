@@ -17,6 +17,7 @@ import (
 )
 
 type service struct {
+	chatrpc.ChatService
 	actor   string
 	calls   int
 	edited  chat.TextEdit

@@ -95,6 +95,19 @@ describe("text history", () => {
     expect(store.getState().history.items.map(({ id }) => id)).toEqual(["saved"]);
   });
 
+  it("does not restore history or a draft from a send that finishes after access is lost", async () => {
+    const sent = deferred<ChatMessage>();
+    const { actions, store } = setup({ send: () => sent.promise });
+    actions.open("chat");
+    actions.draft("chat", "draft to discard");
+    const pending = actions.send("chat");
+    actions.discard("chat");
+    sent.resolve(item("saved"));
+    await pending;
+    expect(store.getState().history).toMatchObject({ chatId: null, items: [] });
+    expect(store.getState().drafts.chat).toBeUndefined();
+  });
+
   it("re-reads a wider window and catches a late lower ID and events between pages", async () => {
     const between = deferred<MessagePage>();
     const read = vi.fn<MessageApi["read"]>()

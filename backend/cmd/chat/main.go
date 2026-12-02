@@ -19,6 +19,7 @@ import (
 	"github.com/MoloTeam/MoloTalk/backend/internal/chat/chatrpc"
 	"github.com/MoloTeam/MoloTalk/backend/internal/chat/postgres"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/bootstrap"
+	"github.com/MoloTeam/MoloTalk/backend/internal/platform/chooser"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/clock"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/config"
 	"github.com/MoloTeam/MoloTalk/backend/internal/platform/httpserver"
@@ -70,6 +71,7 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 	var publisher *chatrpc.Publisher
 	var events chat.MessageEvents
 	var receiptEvents chat.ReceiptEvents
+	var groupEvents chat.GroupEvents
 	if address := os.Getenv("CHAT_NATS_URL"); address != "" {
 		publisher, err = chatrpc.OpenPublisher(address, logging.New(os.Stdout, config.Chat.Name))
 		if err != nil {
@@ -78,10 +80,12 @@ func configure(ctx context.Context) (bootstrap.Application, error) {
 		}
 		events = publisher
 		receiptEvents = publisher
+		groupEvents = publisher
 	}
 	module := chat.New(chat.Deps{
 		Dialogs: store, Texts: store, Events: events, Access: store, CursorKey: cursorKey,
 		Clock: clk, IDs: idgen.NewSystem(clk), Receipts: store, ReceiptEvents: receiptEvents,
+		Groups: store, UnitOfWork: store, Chooser: chooser.Random{}, GroupEvents: groupEvents,
 	})
 	app := bootstrap.Application{
 		Readiness: []httpserver.ReadinessCheck{store},

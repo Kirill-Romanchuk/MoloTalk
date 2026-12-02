@@ -1,8 +1,8 @@
 import { create } from "@bufbuild/protobuf";
 import { Code, createRouterTransport } from "@connectrpc/connect";
 import { AuthService } from "@api/molotalk/v1/auth_pb";
-import { ChatService } from "@api/molotalk/v1/chat_pb";
-import { ChatKind, ChatSchema } from "@api/molotalk/v1/types_pb";
+import { ChatService, GroupMemberRole } from "@api/molotalk/v1/chat_pb";
+import { ChatKind, ChatSchema, MemberRole } from "@api/molotalk/v1/types_pb";
 import { describe, expect, it, vi } from "vitest";
 
 import { createDialogApi } from "./dialogApi";
@@ -59,5 +59,38 @@ describe("dialog API", () => {
     current = null;
     await expect(api.listChats()).rejects.toMatchObject({ code: Code.Unauthenticated });
     expect(call).toHaveBeenCalledTimes(1);
+  });
+
+  it("uses the five group RPCs and keeps only public roster fields", async () => {
+    const group = create(ChatSchema, {
+      id: "group", kind: ChatKind.GROUP, name: "Team",
+      members: [{ user: peer, role: MemberRole.ADMIN }],
+    });
+    const calls = vi.fn();
+    const transport = createRouterTransport(({ service }) => {
+      service(ChatService, {
+        createGroupChat: (request, context) => {
+          calls("create", request.name, request.clientRequestId, request.memberIds, context.requestHeader.get("authorization"));
+          return { chat: group };
+        },
+        addGroupMember: ({ chatId, userId }) => { calls("add", chatId, userId); return { chat: group }; },
+        removeGroupMember: ({ chatId, userId }) => { calls("remove", chatId, userId); return { chat: group }; },
+        setGroupMemberRole: ({ chatId, userId, role }) => { calls("role", chatId, userId, role); return { chat: group }; },
+        leaveGroup: ({ chatId }) => { calls("leave", chatId); return { closed: true }; },
+      });
+    });
+    const api = createDialogApi({ transport, session: () => session });
+    await expect(api.createGroup("Team", ["bob"], "key")).resolves.toMatchObject({
+      id: "group", title: "Team", kind: "group", members: [{ id: "bob", displayName: "Bob", username: "bob", role: "admin" }],
+    });
+    await api.changeGroup("group", { kind: "add", userId: "bob" });
+    await api.changeGroup("group", { kind: "role", userId: "bob", role: "member" });
+    await api.changeGroup("group", { kind: "remove", userId: "bob" });
+    await api.changeGroup("group", { kind: "leave" });
+    expect(calls.mock.calls).toEqual([
+      ["create", "Team", "key", ["bob"], "Bearer test-access"],
+      ["add", "group", "bob"], ["role", "group", "bob", GroupMemberRole.MEMBER],
+      ["remove", "group", "bob"], ["leave", "group"],
+    ]);
   });
 });

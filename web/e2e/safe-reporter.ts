@@ -1,7 +1,10 @@
 import type { FullResult, Reporter, TestCase, TestResult, TestStep } from "@playwright/test/reporter";
 import { appendFileSync } from "node:fs";
 
-const recordedSteps = new Set(["registration", "live-delivery", "reconnect", "logout"]);
+const recordedSteps = new Set([
+  "registration", "live-delivery", "reconnect", "logout",
+  "group-setup", "group-role", "group-membership", "group-removal", "group-reconnect",
+]);
 
 export default class SafeReporter implements Reporter {
   constructor(private readonly options: { path: string }) {}

@@ -17,6 +17,11 @@ import (
 
 type ChatService interface {
 	CreateDirectChat(context.Context, string, string) (chat.Dialog, error)
+	CreateGroupChat(context.Context, chat.CreateGroupCommand) (chat.Dialog, error)
+	AddGroupMember(context.Context, string, string, string) (chat.Dialog, error)
+	RemoveGroupMember(context.Context, string, string, string) (chat.Dialog, error)
+	SetGroupMemberRole(context.Context, string, string, string, string) (chat.Dialog, error)
+	LeaveGroup(context.Context, string, string) (chat.GroupExit, error)
 	GetChat(context.Context, string, string) (chat.Dialog, error)
 	ListChats(context.Context, string, *int, string) (chat.DialogPage, error)
 	SendMessage(context.Context, chat.SendTextCommand) (chat.Message, error)
@@ -130,8 +135,12 @@ func dialogView(dialog chat.Dialog) *v1.Chat {
 		case "ADMIN":
 			role = v1.MemberRole_MEMBER_ROLE_ADMIN
 		}
+		user := &v1.User{Id: member.ID, DisplayName: member.DisplayName, AvatarAttachmentId: member.AvatarAttachmentID}
+		if kind == v1.ChatKind_CHAT_KIND_GROUP && member.Username != "" {
+			user.Username = proto.String(member.Username)
+		}
 		result.Members = append(result.Members, &v1.Member{
-			User: &v1.User{Id: member.ID, DisplayName: member.DisplayName, AvatarAttachmentId: member.AvatarAttachmentID},
+			User: user,
 			Role: role, JoinedAt: timestamppb.New(member.JoinedAt),
 		})
 	}
@@ -144,6 +153,14 @@ func dialogError(err error) error {
 		return connect.NewError(connect.CodeInvalidArgument, "invalid dialog request")
 	case errors.Is(err, chat.ErrDialogNotFound):
 		return connect.NewError(connect.CodeNotFound, "dialog or user not found")
+	case errors.Is(err, chat.ErrGroupFull):
+		return connect.NewError(connect.CodeFailedPrecondition, "group member limit reached")
+	case errors.Is(err, chat.ErrGroupRequired):
+		return connect.NewError(connect.CodeFailedPrecondition, "operation requires an open group")
+	case errors.Is(err, chat.ErrGroupForbidden):
+		return connect.NewError(connect.CodePermissionDenied, "group role does not allow the operation")
+	case errors.Is(err, chat.ErrGroupConflict):
+		return connect.NewError(connect.CodeAlreadyExists, "group creation key already used")
 	case errors.Is(err, chat.ErrDialogUnavailable):
 		return connect.NewError(connect.CodeUnavailable, "dialog storage unavailable")
 	case errors.Is(err, context.Canceled):
