@@ -14,6 +14,9 @@ import (
 	"github.com/oklog/ulid/v2"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
+	"image"
+	"image/jpeg"
+	"image/png"
 	"io"
 	"log/slog"
 	"net/http"
@@ -355,17 +358,35 @@ func checkPlan(t *testing.T, target *environment, query pgx.TraceQueryStartData)
 	}
 }
 
-var avatarObjects = []struct{ key, contentType, content string }{
-	{"avatars/versions/recovery/original", "image/png", "synthetic PNG original"},
-	{"avatars/versions/recovery/thumbnail", "image/jpeg", "synthetic JPEG thumbnail"},
+type avatarObject struct {
+	key, contentType string
+	content          []byte
+}
+
+func avatarFixture(t *testing.T) []avatarObject {
+	t.Helper()
+	original := image.NewRGBA(image.Rect(0, 0, 4, 4))
+	thumbnail := image.NewRGBA(image.Rect(0, 0, 2, 2))
+	var pngData, jpegData bytes.Buffer
+	if err := png.Encode(&pngData, original); err != nil {
+		t.Fatal("encode fixture original")
+	}
+	if err := jpeg.Encode(&jpegData, thumbnail, nil); err != nil {
+		t.Fatal("encode fixture thumbnail")
+	}
+	return []avatarObject{
+		{"avatars/versions/recovery/original", "image/png", pngData.Bytes()},
+		{"avatars/versions/recovery/thumbnail", "image/jpeg", jpegData.Bytes()},
+	}
 }
 
 func seedAvatar(t *testing.T, source *environment) {
 	t.Helper()
 	ctx := t.Context()
+	avatarObjects := avatarFixture(t)
 	for _, item := range avatarObjects {
 		_, err := source.objects.PutObject(ctx, &s3.PutObjectInput{
-			Bucket: aws.String(bucket), Key: &item.key, ContentType: &item.contentType, Body: strings.NewReader(item.content),
+			Bucket: aws.String(bucket), Key: &item.key, ContentType: &item.contentType, Body: bytes.NewReader(item.content),
 		})
 		if err != nil {
 			t.Fatal("seed private avatar object")
@@ -392,7 +413,7 @@ func checkAvatar(t *testing.T, target *environment) {
 	proxy := httptest.NewTLSServer(httputil.NewSingleHostReverseProxy(addr))
 	defer proxy.Close()
 	clk := clock.System{}
-	store, err := medias3.New(target.endpoint, proxy.URL, bucket, "recovery", target.secret, clk)
+	store, err := medias3.New(target.endpoint, proxy.URL, bucket, "recovery-media", target.mediaSecret, clk)
 	if err != nil {
 		t.Fatal("configure restored Media")
 	}
@@ -410,7 +431,7 @@ func checkAvatar(t *testing.T, target *environment) {
 	api := httptest.NewServer(mux)
 	defer api.Close()
 
-	for i, item := range avatarObjects {
+	for i, item := range avatarFixture(t) {
 		var link v1.GetDownloadURLResponse
 		call(t, api, "MediaService/GetDownloadURL", member, fmt.Sprintf(`{"attachmentId":%q,"thumbnail":%t}`, avatar, i == 1),
 			http.StatusOK, &link)
@@ -420,7 +441,7 @@ func checkAvatar(t *testing.T, target *environment) {
 		}
 		data, err := io.ReadAll(response.Body)
 		response.Body.Close()
-		if err != nil || response.StatusCode != http.StatusOK || string(data) != item.content ||
+		if err != nil || response.StatusCode != http.StatusOK || !bytes.Equal(data, item.content) ||
 			response.Header.Get("Content-Type") != item.contentType {
 			t.Fatalf("restored avatar object %d differs", i)
 		}

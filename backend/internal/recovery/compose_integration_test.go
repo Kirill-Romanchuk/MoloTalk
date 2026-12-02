@@ -28,9 +28,9 @@ import (
 const bucket = "molotalk-recovery"
 
 type environment struct {
-	name, root, secret, dsn, endpoint string
-	db                                *sql.DB
-	objects                           *s3.Client
+	name, root, secret, mediaSecret, dsn, endpoint string
+	db                                             *sql.DB
+	objects                                        *s3.Client
 }
 
 func token(t *testing.T) string {
@@ -55,7 +55,7 @@ func (e environment) compose(ctx context.Context, args ...string) *exec.Cmd {
 	cmd.Env = append(os.Environ(), "POSTGRES_DB=recovery", "POSTGRES_USER=recovery",
 		"POSTGRES_PASSWORD="+e.secret, "MINIO_ROOT_USER=recovery", "MINIO_ROOT_PASSWORD="+e.secret,
 		"MINIO_BUCKET="+bucket, "MEDIA_S3_ACCESS_KEY=recovery-media",
-		"MEDIA_S3_SECRET_KEY="+e.secret, "MINIO_S3_PORT=9000", "MEDIA_WEB_ORIGIN=https://localhost")
+		"MEDIA_S3_SECRET_KEY="+e.mediaSecret, "MINIO_S3_PORT=9000", "MEDIA_WEB_ORIGIN=https://localhost")
 	return cmd
 }
 
@@ -80,7 +80,7 @@ func startEnvironment(t *testing.T, side string) *environment {
 	if err != nil {
 		t.Fatal("locate project root")
 	}
-	e := &environment{name: "molotalk-recovery-" + side + "-" + token(t), root: root, secret: token(t)}
+	e := &environment{name: "molotalk-recovery-" + side + "-" + token(t), root: root, secret: token(t), mediaSecret: token(t)}
 	if err := projectEmpty(ctx, e.name); err != nil {
 		t.Fatal(err)
 	}
