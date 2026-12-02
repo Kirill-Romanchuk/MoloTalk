@@ -87,7 +87,7 @@ function summary(chat: Chat | undefined, userId: string): ChatSummary {
     ? (chat.name ?? "Групповой диалог")
     : (peer?.displayName ?? "Личный диалог");
   const result: ChatSummary = { id: chat.id, title, kind, lastMessageId: chat.lastMessageId,
-    unreadCount: chat.unreadCount, avatarAttachmentId: peer?.avatarAttachmentId };
+    unreadCount: chat.unreadCount, avatarAttachmentId: peer?.avatarAttachmentId, ...(peer ? { peerId: peer.id } : {}) };
   if (kind === "group") {
     result.members = chat.members.flatMap(({ user, role }): GroupMember[] => user ? [{
       id: user.id, displayName: user.displayName, username: user.username, avatarAttachmentId: user.avatarAttachmentId,

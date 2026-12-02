@@ -12,6 +12,7 @@ import { createDialogApi } from "../sync/dialogApi";
 import { createGatewaySocket } from "../sync/gatewaySocket";
 import { createMessageActions, type MessageActions } from "../sync/messageActions";
 import { createMessageApi, messageFromWire } from "../sync/messageApi";
+import { createPresence, presenceReader, type ReadPresence } from "../sync/presence";
 import { createReceiptActions, type ReceiptActions } from "../sync/receiptActions";
 import type { ApiPort, DialogApi, DialogSession, GatewaySession, GroupApi, MessageApi, ReceiptApi, SocketPort } from "../sync/ports";
 
@@ -32,6 +33,7 @@ export interface CreateAppOptions {
   groupApi?: GroupApi;
   messageApi?: MessageApi;
   receiptApi?: ReceiptApi;
+  readPresence?: ReadPresence;
   avatarApi?: AvatarApi;
   messageFileApi?: MessageFileApi;
   socket?: SocketPort;
@@ -60,6 +62,7 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
   });
   const dialogActions = createDialogActions(store, options.dialogApi ?? connectDialogs,
     options.groupApi ?? connectDialogs, messageActions.discard);
+  const presence = createPresence(store, options.readPresence ?? presenceReader(transport, () => session.dialogSession()));
   let started = false;
   let observedProfile: object | undefined;
   let refresh = { pending: false, history: false, own: false, running: false };
@@ -101,11 +104,12 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
         messageActions.event(event);
       }
       receipts.event(event);
+      if (change.case === "presenceChanged") presence.event(change.value.userId);
       if (change.case === "profileChanged") {
         reconcileProfiles(true, change.value.id === store.getState().profile?.id);
       }
     },
-    ready: receipts.ready,
+    ready(states) { receipts.ready(states); presence.refresh(); },
     observeMessage: (message) => receipts.observeSummary(messageFromWire(message)),
     reconcile: (history) => {
       if (history) void receipts.refresh();
@@ -125,6 +129,7 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
       refresh = { pending: false, history: false, own: false, running: false };
       messageActions.reset();
       receipts.reset();
+      presence.reset();
       dialogActions.resetDialogs();
       avatarActions.reset();
     },
@@ -136,11 +141,14 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
   const refreshVisible = () => {
     if (!document.hidden) {
       void receipts.refresh();
+      presence.refresh();
       // The active history has its own visibility and interval handlers.
       reconcileProfiles(false, true);
     }
   };
   let refreshTimer: ReturnType<typeof setInterval> | undefined;
+  let presenceTimer: ReturnType<typeof setInterval> | undefined;
+  let unsubscribePresence: (() => void) | undefined;
 
   return {
     store,
@@ -160,6 +168,9 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
     avatarActions,
     start() {
       started = true;
+      unsubscribePresence ??= store.subscribe(presence.sync);
+      presence.start();
+      presenceTimer ??= setInterval(presence.refresh, 6_000);
       session.start();
       document.addEventListener("visibilitychange", refreshVisible);
       refreshTimer ??= setInterval(refreshVisible, 30_000);
@@ -170,6 +181,11 @@ export function createApp(options: CreateAppOptions = {}): AppInstance {
       document.removeEventListener("visibilitychange", refreshVisible);
       clearInterval(refreshTimer);
       refreshTimer = undefined;
+      clearInterval(presenceTimer);
+      presenceTimer = undefined;
+      unsubscribePresence?.();
+      unsubscribePresence = undefined;
+      presence.stop();
       session.stop();
       receipts.reset();
       avatarActions.reset();

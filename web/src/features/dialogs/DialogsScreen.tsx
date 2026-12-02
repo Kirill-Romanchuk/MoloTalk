@@ -2,11 +2,12 @@ import { useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 
 import { useAppActions, useAppState, useDialogActions } from "../../app/AppProvider";
+import { PresenceLabel } from "./PresenceLabel";
 import { CreateGroup } from "./GroupControls";
 import { Avatar } from "../access/Avatar";
 
 export function DialogsScreen() {
-  const { chats, selectedChatId, dialogList, dialogSearch, directChatStatus, dialogVersion, unreadCounts } = useAppState();
+  const { chats, selectedChatId, dialogList, dialogSearch, directChatStatus, dialogVersion, unreadCounts, presence } = useAppState();
   const actions = useAppActions();
   const dialogActions = useDialogActions();
   const navigate = useNavigate();
@@ -85,6 +86,7 @@ export function DialogsScreen() {
                     {chat.kind === "direct" && <Avatar id={chat.avatarAttachmentId} name={chat.title} />}
                     {chat.title}
                   </Link>
+                  {chat.peerId && <PresenceLabel status={presence[chat.peerId]} />}
                   <UnreadCount count={unreadCounts[chat.id] ?? chat.unreadCount} />
                 </li>
               ))}

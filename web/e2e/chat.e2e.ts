@@ -544,3 +544,71 @@ test("group roles, membership and reconnect", async ({ browser, baseURL }) => {
     await Promise.all(contexts.map((context) => context.close()));
   }
 });
+
+test("presence survives a second tab, reconciles Redis loss and expires after Gateway crash", async ({ browser, baseURL }) => {
+  const project = process.env.MOLOTALK_E2E_PROJECT;
+  const environment = process.env.MOLOTALK_E2E_ENV_FILE;
+  if (!baseURL || !project || !/^molotalk-e2e-[a-z0-9]{8}$/u.test(project) || !environment) {
+    throw new Error("Missing isolated Compose project");
+  }
+  const compose = (...args: string[]) => promisify(execFile)("docker", [
+    "compose", "--project-directory", ".", "-p", project, "--env-file", environment,
+    "-f", "deploy/docker-compose.yml", "-f", "deploy/gateway.compose.yml", ...args,
+  ], { cwd: "..", timeout: 40_000 });
+
+  const watcher = account("watcher");
+  const subject = account("presence");
+  const viewerContext = await localContext(browser, baseURL);
+  const subjectContext = await localContext(browser, baseURL);
+  try {
+    await compose("up", "-d", "--no-deps", "--scale", "gateway=2", "--wait", "--wait-timeout", "25", "gateway");
+    const observe = await viewerContext.newPage();
+    const first = await subjectContext.newPage();
+    const second = await subjectContext.newPage();
+    await observe.routeWebSocket("**/ws", (socket) => {
+      const upstream = socket.connectToServer();
+      upstream.onMessage((data) => {
+        if (typeof data !== "string") {
+          const frame = fromBinary(GatewayEnvelopeSchema, new Uint8Array(data)).payload;
+          if (frame.case === "serverEvent" && frame.value.event.case === "presenceChanged") return;
+        }
+        socket.send(data);
+      });
+    });
+    await Promise.all([observe.goto("/login"), first.goto("/login")]);
+    await Promise.all([register(observe, watcher), register(first, subject)]);
+    const secondLive = await monitorChat(second);
+    await second.goto("/chats");
+    await expect.poll(secondLive.readyCount).toBeGreaterThan(0);
+    await expect(second).toHaveURL(/\/chats$/u);
+    await observe.bringToFront();
+    await observe.getByRole("searchbox", { name: "Найти собеседника" }).fill(subject.username);
+    await observe.getByRole("button", { name: new RegExp(subject.username, "u") }).click();
+    await expect(observe).toHaveURL(chatPath);
+    const row = observe.getByRole("listitem").filter({ has: observe.getByRole("link", { name: subject.name, exact: true }) });
+    const status = row.locator(".presence-label");
+    await expect(status).toHaveText("В сети");
+
+    await test.step("one tab closes", async () => {
+      await first.close();
+      await observe.waitForResponse((response) => response.url().endsWith("/molotalk.v1.PresenceService/GetPresence") && response.ok());
+      await expect(status).toHaveText("В сети");
+    });
+
+    await test.step("Redis loss and re-registration", async () => {
+      await compose("stop", "redis");
+      await expect(status).toHaveCount(0, { timeout: 14_000 });
+      await compose("start", "redis");
+      await expect(status).toHaveText("В сети", { timeout: 24_000 });
+    });
+
+    await test.step("crash and missed presence event", async () => {
+      const started = Date.now();
+      await compose("kill", "-s", "SIGKILL", "gateway");
+      await expect(status).toHaveText("Не в сети", { timeout: Math.max(1, 30_000 - (Date.now() - started)) });
+      expect(Date.now() - started).toBeLessThanOrEqual(30_000);
+    });
+  } finally {
+    await Promise.all([viewerContext.close(), subjectContext.close()]);
+  }
+});

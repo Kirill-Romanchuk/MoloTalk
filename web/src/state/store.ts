@@ -1,4 +1,7 @@
+export type VisiblePresence = "online" | "offline";
+
 export interface ChatSummary {
+  peerId?: string;
   id: string;
   title: string;
   kind: "direct" | "group";
@@ -93,6 +96,7 @@ export interface AppState {
   logoutPending: boolean;
   profile: Profile | null;
   chats: ChatSummary[];
+  presence: Record<string, VisiblePresence>;
   selectedChatId: string | null;
   dialogVersion: number;
   dialogList: { status: DialogRequestStatus; cursor?: string };
@@ -127,6 +131,7 @@ function cloneState(state: AppState): AppState {
     ...state,
     profile: state.profile ? { ...state.profile } : null,
     chats: state.chats.map(cloneChat),
+    presence: { ...state.presence },
     dialogList: { ...state.dialogList },
     dialogCard: { ...state.dialogCard, chat: state.dialogCard.chat ? cloneChat(state.dialogCard.chat) : null },
     dialogSearch: { ...state.dialogSearch, users: state.dialogSearch.users.map((user) => ({ ...user })) },
@@ -154,6 +159,7 @@ export function createInitialState(overrides: Partial<AppState> = {}): AppState 
     logoutPending: false,
     profile: null,
     chats: [],
+    presence: {},
     selectedChatId: null,
     dialogVersion: 0,
     dialogList: { status: "idle" },

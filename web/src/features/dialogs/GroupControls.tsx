@@ -1,3 +1,4 @@
+import { PresenceLabel } from "./PresenceLabel";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useNavigate } from "react-router-dom";
 import { Code, ConnectError } from "@connectrpc/connect";
@@ -158,7 +159,8 @@ export function CreateGroup() {
 }
 
 export function GroupMembers({ chat }: { chat: ChatSummary }) {
-  const userId = useAppState().profile?.id;
+  const { profile, presence } = useAppState();
+  const userId = profile?.id;
   const dialogs = useDialogActions();
   const navigate = useNavigate();
   const [pending, setPending] = useState(false);
@@ -206,6 +208,7 @@ export function GroupMembers({ chat }: { chat: ChatSummary }) {
       <ul aria-label="Участники группы">{members.map((member) => (
         <li key={member.id}>
           <span><Avatar id={member.avatarAttachmentId} name={member.displayName} />{userLabel(member)} · {roleLabels[member.role]}</span>
+          {member.id !== userId && <PresenceLabel status={presence[member.id]} />}
           <div className="group-buttons">{controls(member)}</div>
         </li>
       ))}</ul>
