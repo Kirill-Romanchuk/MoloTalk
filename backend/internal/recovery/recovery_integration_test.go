@@ -420,9 +420,13 @@ func seedAvatar(t *testing.T, source *environment) {
 	}
 	_, err := source.db.ExecContext(ctx, `INSERT INTO attachments(id,uploader_id,purpose,status,object_key,thumbnail_key,
 		filename,content_type,size_bytes,created_at,upload_expires_at,completed_at)
-		VALUES ($1,$2,'AVATAR','READY',$3,$4,'recovery.png','image/png',$5,$6,$6 + interval '15 minutes',$6)`,
-		avatar, owner, avatarObjects[0].key, avatarObjects[1].key, len(avatarObjects[0].content), fixtureTime)
+		VALUES ($1,$2,'AVATAR','READY',$3,$4,'recovery.png','image/png',$5,$6,$7,$6)`,
+		avatar, owner, avatarObjects[0].key, avatarObjects[1].key, len(avatarObjects[0].content), fixtureTime, fixtureTime.Add(15*time.Minute))
 	if err != nil {
+		var databaseErr interface{ SQLState() string }
+		if errors.As(err, &databaseErr) {
+			t.Fatalf("seed published avatar attachment: SQLSTATE %s", databaseErr.SQLState())
+		}
 		t.Fatal("seed published avatar attachment")
 	}
 	if _, err := source.db.ExecContext(ctx, "UPDATE users SET avatar_attachment_id=$1 WHERE id=$2", avatar, owner); err != nil {
