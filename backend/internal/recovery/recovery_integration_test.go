@@ -25,6 +25,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -235,11 +236,36 @@ func call(t *testing.T, server *httptest.Server, method, user, payload string, s
 	}
 }
 
+func latestSchema(t *testing.T) int {
+	t.Helper()
+	files, err := sqlfiles.Files.ReadDir(".")
+	if err != nil {
+		t.Fatal("read migration inventory")
+	}
+	latest := 0
+	for _, file := range files {
+		number, _, found := strings.Cut(file.Name(), "_")
+		if !found || !strings.HasSuffix(file.Name(), ".sql") {
+			continue
+		}
+		version, err := strconv.Atoi(number)
+		if err != nil {
+			t.Fatal("invalid migration version")
+		}
+		latest = max(latest, version)
+	}
+	if latest <= 2 {
+		t.Fatal("no migration follows the historical schema")
+	}
+	return latest
+}
+
 func TestHistoryRecoveryDrill(t *testing.T) {
 	if os.Getenv("MOLOTALK_RECOVERY") != "1" {
 		t.Skip("run with MOLOTALK_RECOVERY=1 to start isolated Compose projects")
 	}
-	for _, schema := range []int{2, 3} {
+	latest := latestSchema(t)
+	for _, schema := range []int{2, latest} {
 		t.Run(fmt.Sprintf("schema_%d", schema), func(t *testing.T) {
 			ctx := t.Context()
 			source := startEnvironment(t, "source")
@@ -261,7 +287,7 @@ func TestHistoryRecoveryDrill(t *testing.T) {
 				t.Fatal(err)
 			}
 			ids := seedHistory(t, source)
-			if schema == 3 {
+			if schema == latest {
 				seedAvatar(t, source)
 			}
 
@@ -280,7 +306,7 @@ func TestHistoryRecoveryDrill(t *testing.T) {
 			loss := time.Now()
 			target := startEnvironment(t, "target")
 
-			if schema == 3 {
+			if schema == latest {
 				rejectCorruptCopy(t, target, dir)
 			}
 			if err := target.restore(ctx, dir); err != nil {
@@ -294,10 +320,10 @@ func TestHistoryRecoveryDrill(t *testing.T) {
 				if err := migrations.Apply(ctx, target.db); err != nil {
 					t.Fatal(err)
 				}
-				checkRows(t, target, 3)
+				checkRows(t, target, latest)
 			}
 			elapsed, query := checkHistory(t, target, ids)
-			if schema == 3 {
+			if schema == latest {
 				checkAvatar(t, target)
 			}
 			rto := time.Since(loss)
